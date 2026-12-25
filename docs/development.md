@@ -40,7 +40,7 @@ SDK и каталоги сборки рекомендуется хранить �
 Локальная сборка и тесты:
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCHZDR_BUILD_TESTS=ON
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
