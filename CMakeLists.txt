@@ -25,8 +25,9 @@ target_compile_options(chzdr-bridge PRIVATE
     -Wpedantic
 )
 
-include(CTest)
-if(BUILD_TESTING)
+option(CHZDR_BUILD_TESTS "Собирать модульные тесты" OFF)
+if(CHZDR_BUILD_TESTS)
+    enable_testing()
     add_executable(device-identity-test
         tests/device_identity_test.cpp
         src/device_identity.cpp
