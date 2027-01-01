@@ -40,13 +40,13 @@ int main()
             "device_id должен передаваться в URL как session_id");
 
     const std::string reconnect = chzdr::buildTokenAuthJson(
-        "operator@example.com", "opaque-device-token", "ram-only-password", "Шлюз CP2B");
+        "operator@example.com", "opaque-device-token", "", "Шлюз CP2B");
     require(reconnect.find("\"token\":\"opaque-device-token\"") != std::string::npos,
             "legacy повторная авторизация должна содержать device token");
     require(reconnect.find("\"email\":\"operator@example.com\"") != std::string::npos,
             "legacy JSON должен содержать email");
-    require(reconnect.find("\"password\":\"ram-only-password\"") != std::string::npos,
-            "legacy JSON должен содержать пароль из RAM");
+    require(reconnect.find("\"password\":\"\"") != std::string::npos,
+            "повторная авторизация должна передавать пустой пароль");
     require(reconnect.find("\"node_name\":\"Шлюз CP2B\"") != std::string::npos,
             "legacy JSON должен содержать node_name");
 
@@ -72,6 +72,10 @@ int main()
     require(!rejected.authenticated, "authentication_failed не должен считаться успехом");
     require(rejected.errorCode == "INVALID_ACCESS_TOKEN",
             "код ошибки должен сохраняться для диагностики");
+
+    require(chzdr::buildDeviceOnlineJson("2027-01-01T12:34:56Z") ==
+                "{\"command_type\":\"device_online\",\"time\":\"2027-01-01T12:34:56Z\"}",
+            "device_online должен использовать legacy command_type и UTC time");
 
     const auto malformed = chzdr::parseCorLinkAuthResponse("not-json");
     require(!malformed.valid, "некорректный JSON должен отклоняться");
