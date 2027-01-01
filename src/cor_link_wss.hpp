@@ -66,7 +66,7 @@ private:
 
     WssConfig config_;
     WssCallbacks callbacks_;
-    lws_context* context_ = nullptr;
+    std::atomic<lws_context*> context_{nullptr};
     std::atomic<bool> stopping_{false};
     std::atomic<bool> connected_{false};
     std::atomic<bool> connectionClosed_{false};
