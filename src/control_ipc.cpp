@@ -20,7 +20,7 @@ namespace chzdr
 namespace
 {
 constexpr std::size_t kMaxField = 1024;
-constexpr std::size_t kMaxRequest = 2 + (kMaxField * 2 + 1) * 3;
+constexpr std::size_t kMaxRequest = 5 + 3 + kMaxField * 2 * 3 + 1;
 constexpr std::size_t kMaxStatus = 1024;
 
 void setError(std::string* error, const std::string& value)
@@ -121,9 +121,15 @@ bool parseAuthRequest(const std::string& line, ControlIpcAuthRequest& request)
     const std::size_t second = line.find('|', first + 1);
     if (second == std::string::npos || line.find('|', second + 1) != std::string::npos) return false;
 
-    return decodeHex(line.substr(5, first - 5), request.email, false) &&
-           decodeHex(line.substr(first + 1, second - first - 1), request.password, true) &&
-           decodeHex(line.substr(second + 1), request.nodeName, false);
+    const std::string emailHex = line.substr(5, first - 5);
+    std::string passwordHex = line.substr(first + 1, second - first - 1);
+    const std::string nodeHex = line.substr(second + 1);
+    const bool valid = decodeHex(emailHex, request.email, false) &&
+                       decodeHex(passwordHex, request.password, true) &&
+                       decodeHex(nodeHex, request.nodeName, false);
+    secureWipe(passwordHex);
+    if (!valid) secureWipe(request.password);
+    return valid;
 }
 
 } // namespace
