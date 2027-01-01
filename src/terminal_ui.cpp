@@ -169,12 +169,12 @@ void drawFrame(const char* title)
     attron(COLOR_PAIR(kColorHeader) | A_BOLD);
     mvhline(2, 1, ACS_HLINE, width - 2);
     addText(1, 2, " CHZDR-BRIDGE  v0.2.1 ");
-    mvprintw(1, std::max(30, width - 36), " Connected Hub / %s ", title);
+    addText(1, std::max(30, width - 36), " Connected Hub / %s ", title);
     attroff(A_BOLD);
     mvhline(height - 3, 1, ACS_HLINE, width - 2);
 
     attron(COLOR_PAIR(kColorSelected) | A_BOLD);
-    mvprintw(height - 2, 2, " F1 - Помощь   ENTER - Выбрать   ESC - Назад   F10 - Выход ");
+    addText(height - 2, 2, " F1 - Помощь   ENTER - Выбрать   ESC - Назад   F10 - Выход ");
     attroff(A_BOLD);
     refresh();
 }
@@ -184,33 +184,33 @@ void drawStatus(const SystemInfo& info)
     drawFrame("СОСТОЯНИЕ");
 
     attron(A_BOLD | COLOR_PAIR(kColorHeader));
-    mvprintw(4, 3, "АППАРАТНАЯ ИДЕНТИФИКАЦИЯ");
+    addText(4, 3, "АППАРАТНАЯ ИДЕНТИФИКАЦИЯ");
     attroff(A_BOLD);
-    mvprintw(6, 4, "Device ID :");
+    addText(6, 4, "Device ID :");
     if (info.identity.success)
     {
         attron(COLOR_PAIR(kColorGood) | A_BOLD);
-        mvprintw(6, 18, "%s", info.identity.deviceId.c_str());
+        addText(6, 18, "%s", info.identity.deviceId.c_str());
         attroff(A_BOLD);
     }
     else
     {
         attron(COLOR_PAIR(kColorError) | A_BOLD);
-        mvprintw(6, 18, "ОШИБКА: %s", info.identity.error.c_str());
+        addText(6, 18, "ОШИБКА: %s", info.identity.error.c_str());
         attroff(A_BOLD);
     }
 
-    mvprintw(7, 4, "Узел      : %s", info.hostname.c_str());
-    mvprintw(8, 4, "Платформа : %s", info.platform.c_str());
+    addText(7, 4, "Узел      : %s", info.hostname.c_str());
+    addText(8, 4, "Платформа : %s", info.platform.c_str());
 
     attron(A_BOLD | COLOR_PAIR(kColorHeader));
-    mvprintw(11, 3, "СЕТЕВЫЕ ИНТЕРФЕЙСЫ");
+    addText(11, 3, "СЕТЕВЫЕ ИНТЕРФЕЙСЫ");
     attroff(A_BOLD);
 
     if (info.interfaces.empty())
     {
         attron(COLOR_PAIR(kColorWarning));
-        mvprintw(13, 4, "Нет активных IPv4-интерфейсов (кроме loopback)");
+        addText(13, 4, "Нет активных IPv4-интерфейсов (кроме loopback)");
         attroff(COLOR_PAIR(kColorWarning));
     }
     else
@@ -223,14 +223,14 @@ void drawStatus(const SystemInfo& info)
                 break;
             }
             attron(COLOR_PAIR(kColorGood));
-            mvprintw(row++, 4, "%-12s %s",
+            addText(row++, 4, "%-12s %s",
                      interface.name.c_str(), interface.address.c_str());
             attroff(COLOR_PAIR(kColorGood));
         }
     }
 
     attron(COLOR_PAIR(kColorWarning));
-    mvprintw(LINES - 5, 4,
+    addText(LINES - 5, 4,
              "COR-Link: состояние подключения будет добавлено после реализации клиента");
     attroff(COLOR_PAIR(kColorWarning));
     refresh();
@@ -240,14 +240,14 @@ void drawInformation(const SystemInfo& info)
 {
     drawFrame("СИСТЕМА");
     attron(A_BOLD | COLOR_PAIR(kColorHeader));
-    mvprintw(4, 3, "СИСТЕМНАЯ ИНФОРМАЦИЯ");
+    addText(4, 3, "СИСТЕМНАЯ ИНФОРМАЦИЯ");
     attroff(A_BOLD);
-    mvprintw(6, 4, "Имя узла       : %s", info.hostname.c_str());
-    mvprintw(7, 4, "Платформа      : %s", info.platform.c_str());
-    mvprintw(8, 4, "Версия         : 0.2.1");
-    mvprintw(9, 4, "Интерфейс      : DOS-подобная текстовая консоль");
-    mvprintw(10, 4, "Терминал       : %s", getenv("TERM") ? getenv("TERM") : "не определён");
-    mvprintw(12, 4, "Аппаратный ID  : %s",
+    addText(6, 4, "Имя узла       : %s", info.hostname.c_str());
+    addText(7, 4, "Платформа      : %s", info.platform.c_str());
+    addText(8, 4, "Версия         : 0.2.1");
+    addText(9, 4, "Интерфейс      : DOS-подобная текстовая консоль");
+    addText(10, 4, "Терминал       : %s", getenv("TERM") ? getenv("TERM") : "не определён");
+    addText(12, 4, "Аппаратный ID  : %s",
              info.identity.success ? info.identity.deviceId.c_str() : "недоступен");
     refresh();
 }
@@ -256,20 +256,20 @@ void drawPlaceholder(const char* title)
 {
     drawFrame(title);
     attron(COLOR_PAIR(kColorWarning) | A_BOLD);
-    mvprintw(7, 4, "РАЗДЕЛ ЕЩЁ НЕ РЕАЛИЗОВАН");
+    addText(7, 4, "РАЗДЕЛ ЕЩЁ НЕ РЕАЛИЗОВАН");
     attroff(A_BOLD);
-    mvprintw(9, 4, "Этот экран будет подключён на следующем этапе разработки.");
+    addText(9, 4, "Этот экран будет подключён на следующем этапе разработки.");
     refresh();
 }
 
 void drawHelp()
 {
     drawFrame("ПОМОЩЬ");
-    mvprintw(5, 4, "СТРЕЛКИ ВВЕРХ/ВНИЗ  Перемещение по меню");
-    mvprintw(7, 4, "ENTER               Открыть выбранный раздел");
-    mvprintw(9, 4, "ESC                 Вернуться в главное меню");
-    mvprintw(11, 4, "F1                  Эта справка");
-    mvprintw(13, 4, "F10                 Завершить работу интерфейса");
+    addText(5, 4, "СТРЕЛКИ ВВЕРХ/ВНИЗ  Перемещение по меню");
+    addText(7, 4, "ENTER               Открыть выбранный раздел");
+    addText(9, 4, "ESC                 Вернуться в главное меню");
+    addText(11, 4, "F1                  Эта справка");
+    addText(13, 4, "F10                 Завершить работу интерфейса");
     refresh();
 }
 
@@ -278,11 +278,11 @@ void drawMenu(int selected, const SystemInfo& info)
     drawFrame("ГЛАВНОЕ МЕНЮ");
 
     attron(COLOR_PAIR(kColorHeader) | A_BOLD);
-    mvprintw(4, 4, "УПРАВЛЕНИЕ ШЛЮЗОМ");
+    addText(4, 4, "УПРАВЛЕНИЕ ШЛЮЗОМ");
     attroff(A_BOLD);
 
-    mvprintw(6, 4, "Узел: %s", info.hostname.c_str());
-    mvprintw(7, 4, "Device ID: %s",
+    addText(6, 4, "Узел: %s", info.hostname.c_str());
+    addText(7, 4, "Device ID: %s",
              info.identity.success ? info.identity.deviceId.c_str() : "ошибка идентификации");
 
     for (std::size_t i = 0; i < kMenuItems.size(); ++i)
@@ -291,17 +291,17 @@ void drawMenu(int selected, const SystemInfo& info)
         if (static_cast<int>(i) == selected)
         {
             attron(COLOR_PAIR(kColorSelected) | A_BOLD);
-            mvprintw(row, 6, "> %-34s", kMenuItems[i]);
+            addText(row, 6, "> %-34s", kMenuItems[i]);
             attroff(A_BOLD);
         }
         else
         {
-            mvprintw(row, 6, "  %-34s", kMenuItems[i]);
+            addText(row, 6, "  %-34s", kMenuItems[i]);
         }
     }
 
     attron(COLOR_PAIR(kColorHeader));
-    mvprintw(LINES - 5, 4, "Состояние интерфейса: ГОТОВ");
+    addText(LINES - 5, 4, "Состояние интерфейса: ГОТОВ");
     attroff(COLOR_PAIR(kColorHeader));
     refresh();
 }
@@ -333,9 +333,9 @@ int runTerminalUi()
         if (!terminalIsLargeEnough())
         {
             erase();
-            mvprintw(0, 0, "Требуется размер терминала не менее 80x24. Текущий: %dx%d",
+            addText(0, 0, "Требуется размер терминала не менее 80x24. Текущий: %dx%d",
                      COLS, LINES);
-            mvprintw(2, 0, "Увеличьте окно терминала и нажмите любую клавишу.");
+            addText(2, 0, "Увеличьте окно терминала и нажмите любую клавишу.");
             refresh();
             const int key = getch();
             if (key == KEY_F(10))
