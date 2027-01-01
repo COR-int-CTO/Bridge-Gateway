@@ -1,4 +1,3 @@
-#define _GNU_SOURCE
 #include "control_ipc.hpp"
 
 #include <cerrno>
