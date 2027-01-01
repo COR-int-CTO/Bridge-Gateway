@@ -230,6 +230,11 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
     case LWS_CALLBACK_CLIENT_ESTABLISHED:
         connected_.store(true);
         setState(WssState::Connected);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!outgoing_.empty() || pongPending_)
+                lws_callback_on_writable(wsi);
+        }
         break;
 
     case LWS_CALLBACK_CLIENT_RECEIVE:
@@ -248,6 +253,11 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
             callbacks_.onMessage(message);
         }
         secureWipe(message);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!outgoing_.empty() || pongPending_)
+                lws_callback_on_writable(wsi);
+        }
         break;
     }
 
