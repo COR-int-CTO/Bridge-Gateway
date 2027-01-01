@@ -327,6 +327,7 @@ void wipeSecret(std::string& value)
 bool promptInput(const char* label, std::string& value, bool masked)
 {
     value.clear();
+    value.reserve(1024);
     drawFrame("НАСТРОЙКА COR-LINK");
     addText(6, 4, "%s", label);
     addText(9, 4, "ENTER — подтвердить, ESC — отменить");
@@ -347,6 +348,7 @@ bool promptInput(const char* label, std::string& value, bool masked)
         {
             if (!value.empty())
             {
+                value.back() = '\\0';
                 value.pop_back();
                 int y = 7, x = 4;
                 getyx(stdscr, y, x);
