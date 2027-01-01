@@ -1,4 +1,5 @@
 #include "cor_link_account_store.hpp"
+#include <atomic>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -10,6 +11,7 @@ namespace chzdr {
 namespace {
 constexpr const char* kFileName = "account.conf";
 constexpr std::size_t kMaxField = 1024;
+std::atomic<unsigned long long> g_tempSequence{0};
 void setError(std::string* error, const std::string& value) { if (error) *error = value; }
 bool validField(const std::string& value) {
     return !value.empty() && value.size() <= kMaxField &&
@@ -73,7 +75,8 @@ bool CorLinkAccountStore::save(const CorLinkAccount& account, std::string* error
     }
     int dirfd = -1;
     if (!openDirectory(directory_, dirfd, error)) return false;
-    const std::string temp = ".account.conf.tmp." + std::to_string(getpid());
+    const std::string temp = ".account.conf.tmp." + std::to_string(getpid()) + "." +
+                             std::to_string(g_tempSequence.fetch_add(1));
     const int fd = openat(dirfd, temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) {
         const std::string message = std::string("Не удалось создать конфигурацию COR-Link: ") + std::strerror(errno);
