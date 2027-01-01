@@ -70,7 +70,7 @@ int main()
     require(emptyPasswordReceived.load(), "пустой пароль должен передаваться без подмены");
 
     chzdr::ControlIpcAuthRequest malformedAuth{
-        "user@example.com\\nforged", "temporary-secret", "TM-CP2B test node"};
+        "user@example.com\nforged", "temporary-secret", "TM-CP2B test node"};
     const auto malformedResult = chzdr::submitControlAuth(malformedAuth, socketPath);
     require(!malformedResult.success, "IPC должен отклонять поля с переводами строк");
     require(malformedAuth.password.empty(), "пароль должен очищаться и при отклонённом запросе");
