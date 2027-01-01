@@ -1,5 +1,7 @@
 #pragma once
 
+#include <libwebsockets.h>
+
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -54,11 +56,11 @@ public:
     std::string lastError() const;
 
     static bool validateConfig(const WssConfig& config, std::string* error = nullptr);
-    static int protocolCallback(struct lws* wsi, int reason, void* user,
+    static int protocolCallback(struct lws* wsi, enum lws_callback_reasons reason, void* user,
                                 void* in, std::size_t len);
 
 private:
-    int handleCallback(struct lws* wsi, int reason, void* in, std::size_t len);
+    int handleCallback(struct lws* wsi, enum lws_callback_reasons reason, void* in, std::size_t len);
     void setState(WssState state, const std::string& detail = {});
     void setError(const std::string& error);
 

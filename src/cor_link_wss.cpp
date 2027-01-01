@@ -194,7 +194,7 @@ bool WssClient::run()
     return state_.load() != WssState::Error;
 }
 
-int WssClient::protocolCallback(struct lws* wsi, int reason, void* user,
+int WssClient::protocolCallback(struct lws* wsi, enum lws_callback_reasons reason, void* user,
                                 void* in, std::size_t len)
 {
     (void)user;
@@ -203,7 +203,7 @@ int WssClient::protocolCallback(struct lws* wsi, int reason, void* user,
     return self == nullptr ? 0 : self->handleCallback(wsi, reason, in, len);
 }
 
-int WssClient::handleCallback(struct lws* wsi, int reason, void* in, std::size_t len)
+int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason, void* in, std::size_t len)
 {
     switch (reason)
     {
