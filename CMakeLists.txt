@@ -5,7 +5,7 @@ pkg_check_modules(LIBWEBSOCKETS REQUIRED IMPORTED_TARGET libwebsockets)
 
 add_executable(chzdr-bridge
     src/main.cpp src/device_identity.cpp src/cor_link_protocol.cpp
-    src/cor_link_wss.cpp src/cor_link_token_store.cpp src/control_ipc.cpp)
+    src/cor_link_wss.cpp src/cor_link_token_store.cpp src/cor_link_account_store.cpp src/control_ipc.cpp)
 target_compile_features(chzdr-bridge PRIVATE cxx_std_17)
 target_include_directories(chzdr-bridge PRIVATE src)
 target_link_libraries(chzdr-bridge PRIVATE PkgConfig::LIBWEBSOCKETS)
@@ -58,6 +58,12 @@ if(CHZDR_BUILD_TESTS)
     target_link_libraries(cor-link-wss-test PRIVATE PkgConfig::LIBWEBSOCKETS)
     target_compile_options(cor-link-wss-test PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME cor-link-wss COMMAND cor-link-wss-test)
+
+    add_executable(cor-link-account-store-test tests/cor_link_account_store_test.cpp src/cor_link_account_store.cpp)
+    target_include_directories(cor-link-account-store-test PRIVATE src)
+    target_compile_features(cor-link-account-store-test PRIVATE cxx_std_17)
+    target_compile_options(cor-link-account-store-test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME cor-link-account-store COMMAND cor-link-account-store-test)
 
     add_executable(cor-link-token-store-test tests/cor_link_token_store_test.cpp src/cor_link_token_store.cpp)
     target_include_directories(cor-link-token-store-test PRIVATE src)
