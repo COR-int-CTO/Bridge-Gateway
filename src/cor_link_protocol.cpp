@@ -290,6 +290,12 @@ std::string buildTokenAuthJson(
     return buildLegacyAuthJson(email, deviceToken, password, nodeName);
 }
 
+std::string buildDeviceOnlineJson(const std::string& utcTimestamp)
+{
+    return "{\"command_type\":\"device_online\",\"time\":\"" +
+           escapeJson(utcTimestamp) + "\"}";
+}
+
 CorLinkAuthResponse parseCorLinkAuthResponse(const std::string& json)
 {
     CorLinkAuthResponse response;
