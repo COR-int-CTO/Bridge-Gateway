@@ -2,6 +2,7 @@
 
 #include "cor_link_protocol.hpp"
 
+#include <algorithm>
 #include <ctime>
 #include <utility>
 
@@ -73,6 +74,10 @@ void CorLinkSession::stop()
         pendingCredentials_ = false;
     }
     condition_.notify_all();
+    {
+        std::lock_guard<std::mutex> activeLock(activeMutex_);
+        if (activeClient_ != nullptr) activeClient_->stop();
+    }
     if (worker_.joinable()) worker_.join();
     std::lock_guard<std::mutex> lock(mutex_);
     started_ = false;
@@ -162,7 +167,7 @@ void CorLinkSession::workerLoop()
     {
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            if (token.empty())
+            if (token.empty() && password.empty())
             {
                 condition_.wait(lock, [this] {
                     return stopping_ || pendingCredentials_;
@@ -300,7 +305,15 @@ void CorLinkSession::workerLoop()
 
         WssClient client(std::move(config), std::move(callbacks));
         activeClient = &client;
+        {
+            std::lock_guard<std::mutex> activeLock(activeMutex_);
+            activeClient_ = &client;
+        }
         (void)client.run();
+        {
+            std::lock_guard<std::mutex> activeLock(activeMutex_);
+            activeClient_ = nullptr;
+        }
         activeClient = nullptr;
 
         if (authRejected)
