@@ -195,8 +195,10 @@ ControlIpcResult submitControlAuth(ControlIpcAuthRequest& request, const std::st
         return result;
     }
 
+    std::string passwordHex = encodeHex(request.password);
     std::string wire = "AUTH|" + encodeHex(request.email) + "|" +
-                       encodeHex(request.password) + "|" + encodeHex(request.nodeName) + "\n";
+                       passwordHex + "|" + encodeHex(request.nodeName) + "\n";
+    secureWipe(passwordHex);
     secureWipe(request.password);
 
     const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
