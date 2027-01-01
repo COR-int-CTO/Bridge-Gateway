@@ -113,9 +113,9 @@ bool WssClient::sendText(const std::string& message)
 void WssClient::stop()
 {
     stopping_.store(true);
-    if (context_ != nullptr)
+    if (lws_context* context = context_.load())
     {
-        lws_cancel_service(context_);
+        lws_cancel_service(context);
     }
 }
 
