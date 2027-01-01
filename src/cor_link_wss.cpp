@@ -26,7 +26,11 @@ WssClient::WssClient(WssConfig config, WssCallbacks callbacks)
 WssClient::~WssClient()
 {
     stop();
-    lws_context* context = context_.exchange(nullptr);
+    lws_context* context = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        context = context_.exchange(nullptr);
+    }
     if (context != nullptr) lws_context_destroy(context);
 }
 
@@ -102,10 +106,8 @@ bool WssClient::sendText(const std::string& message)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         outgoing_.push_back(message);
-    }
-    if (lws_context* context = context_.load())
-    {
-        lws_cancel_service(context);
+        if (lws_context* context = context_.load())
+            lws_cancel_service(context);
     }
     return true;
 }
@@ -113,10 +115,9 @@ bool WssClient::sendText(const std::string& message)
 void WssClient::stop()
 {
     stopping_.store(true);
+    std::lock_guard<std::mutex> lock(mutex_);
     if (lws_context* context = context_.load())
-    {
         lws_cancel_service(context);
-    }
 }
 
 bool WssClient::run()
@@ -128,7 +129,6 @@ bool WssClient::run()
         return false;
     }
 
-    stopping_.store(false);
     connected_.store(false);
     connectionClosed_.store(false);
     setState(WssState::Connecting);
@@ -144,7 +144,10 @@ bool WssClient::run()
     }
 
     lws_context* context = lws_create_context(&contextInfo);
-    context_.store(context);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        context_.store(context);
+    }
     if (context == nullptr)
     {
         setError("Не удалось создать WSS-контекст libwebsockets");
@@ -164,7 +167,10 @@ bool WssClient::run()
     if (lws_client_connect_via_info(&connectInfo) == nullptr)
     {
         setError("Не удалось инициировать WSS-соединение");
-        context_.store(nullptr);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            context_.store(nullptr);
+        }
         lws_context_destroy(context);
         return false;
     }
@@ -188,7 +194,10 @@ bool WssClient::run()
     {
         setState(WssState::Disconnected);
     }
-    context_.store(nullptr);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        context_.store(nullptr);
+    }
     lws_context_destroy(context);
     return state_.load() != WssState::Error;
 }
