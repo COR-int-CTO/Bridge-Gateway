@@ -45,4 +45,7 @@ std::string buildTokenAuthJson(
 // Разбирает auth response. Успехом считается только cloud_status=authenticated.
 CorLinkAuthResponse parseCorLinkAuthResponse(const std::string& json);
 
+// Формирует событие присутствия после подтверждённой авторизации.
+std::string buildDeviceOnlineJson(const std::string& utcTimestamp);
+
 } // namespace chzdr
