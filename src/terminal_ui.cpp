@@ -1,23 +1,18 @@
 #include "terminal_ui.hpp"
 
 #include "device_identity.hpp"
+#include "system_info.hpp"
 
-#include <arpa/inet.h>
 #include <ncursesw/curses.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <sys/utsname.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
 #include <clocale>
-#include <cstdio>
 #include <cstdarg>
-#include <cwchar>
+#include <cstdio>
 #include <cstdlib>
+#include <cwchar>
 #include <string>
-#include <vector>
 
 namespace chzdr
 {
@@ -31,21 +26,13 @@ constexpr int kColorGood = 4;
 constexpr int kColorWarning = 5;
 constexpr int kColorError = 6;
 
-struct InterfaceInfo
-{
-    std::string name;
-    std::string address;
-};
-
-struct SystemInfo
+struct UiSnapshot
 {
     DeviceIdentityResult identity;
-    std::string platform;
-    std::string hostname;
-    std::vector<InterfaceInfo> interfaces;
+    SystemSnapshot system;
 };
 
-// Порядок и структура разделов повторяют главное меню COR-Bridge.
+// Порядок и названия разделов повторяют меню исходного COR-Bridge.
 const std::array<const char*, 8> kMenuItems = {
     "Учётная запись",
     "Сетевые настройки",
@@ -57,63 +44,21 @@ const std::array<const char*, 8> kMenuItems = {
     "Выйти"
 };
 
-SystemInfo collectSystemInfo()
+UiSnapshot collectUiSnapshot()
 {
-    SystemInfo info;
-    info.identity = readDeviceIdentity();
-
-    utsname system{};
-    if (uname(&system) == 0)
-    {
-        info.platform = std::string(system.machine) + " / " + system.sysname
-                      + " " + system.release;
-    }
-    else
-    {
-        info.platform = "Недоступно";
-    }
-
-    std::array<char, 256> hostname{};
-    if (gethostname(hostname.data(), hostname.size() - 1) == 0)
-    {
-        info.hostname = hostname.data();
-    }
-    else
-    {
-        info.hostname = "не определено";
-    }
-
-    ifaddrs* addresses = nullptr;
-    if (getifaddrs(&addresses) == 0)
-    {
-        for (const ifaddrs* current = addresses; current != nullptr;
-             current = current->ifa_next)
-        {
-            if (current->ifa_addr == nullptr ||
-                current->ifa_addr->sa_family != AF_INET ||
-                (current->ifa_flags & IFF_UP) == 0 ||
-                (current->ifa_flags & IFF_LOOPBACK) != 0)
-            {
-                continue;
-            }
-
-            char address[INET_ADDRSTRLEN]{};
-            const auto* ipv4 =
-                reinterpret_cast<const sockaddr_in*>(current->ifa_addr);
-            if (inet_ntop(AF_INET, &ipv4->sin_addr, address, sizeof(address)))
-            {
-                info.interfaces.push_back({current->ifa_name, address});
-            }
-        }
-        freeifaddrs(addresses);
-    }
-
-    return info;
+    UiSnapshot snapshot;
+    snapshot.identity = readDeviceIdentity();
+    snapshot.system = collectSystemSnapshot();
+    return snapshot;
 }
-
 
 void addText(int row, int column, const char* format, ...)
 {
+    if (row < 0 || row >= LINES || column < 0 || column >= COLS)
+    {
+        return;
+    }
+
     std::array<char, 1024> utf8{};
     va_list args;
     va_start(args, format);
@@ -133,7 +78,6 @@ void addText(int row, int column, const char* format, ...)
 
     if (converted == static_cast<std::size_t>(-1))
     {
-        // При ошибке преобразования не передаём повреждённую строку в ncurses.
         mvaddstr(row, column, "[UTF-8 error]");
         return;
     }
@@ -143,6 +87,29 @@ void addText(int row, int column, const char* format, ...)
     {
         mvaddnwstr(row, column, wide.data(), available);
     }
+}
+
+std::string formatTraffic(std::uint64_t bytes)
+{
+    constexpr std::uint64_t kMiB = 1024ULL * 1024ULL;
+    constexpr std::uint64_t kGiB = 1024ULL * kMiB;
+    char value[32]{};
+    if (bytes >= kGiB)
+    {
+        std::snprintf(value, sizeof(value), "%.1f ГиБ",
+                      static_cast<double>(bytes) / static_cast<double>(kGiB));
+    }
+    else if (bytes >= kMiB)
+    {
+        std::snprintf(value, sizeof(value), "%.1f МиБ",
+                      static_cast<double>(bytes) / static_cast<double>(kMiB));
+    }
+    else
+    {
+        std::snprintf(value, sizeof(value), "%llu КБ",
+                      static_cast<unsigned long long>(bytes / 1024ULL));
+    }
+    return value;
 }
 
 void initializeColors()
@@ -175,109 +142,12 @@ void drawFrame(const char* title)
     mvhline(height - 3, 1, ACS_HLINE, width - 2);
 
     attron(COLOR_PAIR(kColorSelected) | A_BOLD);
-    addText(height - 2, 2, " F1 - Помощь   ENTER - Выбрать   ESC - Назад   F10 - Выход ");
+    addText(height - 2, 2, " F1 - Помощь   F5 - Обновить   ENTER - Выбрать   ESC - Назад   F10 - Выход ");
     attroff(A_BOLD);
     refresh();
 }
 
-void drawStatus(const SystemInfo& info)
-{
-    drawFrame("СОСТОЯНИЕ");
-
-    attron(A_BOLD | COLOR_PAIR(kColorHeader));
-    addText(4, 3, "АППАРАТНАЯ ИДЕНТИФИКАЦИЯ");
-    attroff(A_BOLD);
-    addText(6, 4, "Device ID :");
-    if (info.identity.success)
-    {
-        attron(COLOR_PAIR(kColorGood) | A_BOLD);
-        addText(6, 18, "%s", info.identity.deviceId.c_str());
-        attroff(A_BOLD);
-    }
-    else
-    {
-        attron(COLOR_PAIR(kColorError) | A_BOLD);
-        addText(6, 18, "ОШИБКА: %s", info.identity.error.c_str());
-        attroff(A_BOLD);
-    }
-
-    addText(7, 4, "Узел      : %s", info.hostname.c_str());
-    addText(8, 4, "Платформа : %s", info.platform.c_str());
-
-    attron(A_BOLD | COLOR_PAIR(kColorHeader));
-    addText(11, 3, "СЕТЕВЫЕ ИНТЕРФЕЙСЫ");
-    attroff(A_BOLD);
-
-    if (info.interfaces.empty())
-    {
-        attron(COLOR_PAIR(kColorWarning));
-        addText(13, 4, "Нет активных IPv4-интерфейсов (кроме loopback)");
-        attroff(COLOR_PAIR(kColorWarning));
-    }
-    else
-    {
-        int row = 13;
-        for (const auto& interface : info.interfaces)
-        {
-            if (row >= LINES - 5)
-            {
-                break;
-            }
-            attron(COLOR_PAIR(kColorGood));
-            addText(row++, 4, "%-12s %s",
-                     interface.name.c_str(), interface.address.c_str());
-            attroff(COLOR_PAIR(kColorGood));
-        }
-    }
-
-    attron(COLOR_PAIR(kColorWarning));
-    addText(LINES - 5, 4,
-             "COR-Link: состояние подключения будет добавлено после реализации клиента");
-    attroff(COLOR_PAIR(kColorWarning));
-    refresh();
-}
-
-void drawInformation(const SystemInfo& info)
-{
-    drawFrame("СИСТЕМА");
-    attron(A_BOLD | COLOR_PAIR(kColorHeader));
-    addText(4, 3, "СИСТЕМНАЯ ИНФОРМАЦИЯ");
-    attroff(A_BOLD);
-    addText(6, 4, "Имя узла       : %s", info.hostname.c_str());
-    addText(7, 4, "Платформа      : %s", info.platform.c_str());
-    addText(8, 4, "Версия         : 0.2.1");
-    addText(9, 4, "Интерфейс      : DOS-подобная текстовая консоль");
-    addText(10, 4, "Терминал       : %s", getenv("TERM") ? getenv("TERM") : "не определён");
-    addText(12, 4, "Аппаратный ID  : %s",
-             info.identity.success ? info.identity.deviceId.c_str() : "недоступен");
-    attron(COLOR_PAIR(kColorWarning));
-    addText(15, 4, "Системные операции будут добавлены на следующем этапе.");
-    attroff(COLOR_PAIR(kColorWarning));
-    refresh();
-}
-
-void drawPlaceholder(const char* title)
-{
-    drawFrame(title);
-    attron(COLOR_PAIR(kColorWarning) | A_BOLD);
-    addText(7, 4, "РАЗДЕЛ ЕЩЁ НЕ РЕАЛИЗОВАН");
-    attroff(A_BOLD);
-    addText(9, 4, "Этот экран будет подключён на следующем этапе разработки.");
-    refresh();
-}
-
-void drawHelp()
-{
-    drawFrame("ПОМОЩЬ");
-    addText(5, 4, "СТРЕЛКИ ВВЕРХ/ВНИЗ  Перемещение по меню");
-    addText(7, 4, "ENTER               Открыть выбранный раздел");
-    addText(9, 4, "ESC                 Вернуться в главное меню");
-    addText(11, 4, "F1                  Эта справка");
-    addText(13, 4, "F10                 Завершить работу интерфейса");
-    refresh();
-}
-
-void drawMenu(int selected, const SystemInfo& info)
+void drawMenu(int selected, const UiSnapshot& info)
 {
     drawFrame("ГЛАВНОЕ МЕНЮ");
 
@@ -285,9 +155,9 @@ void drawMenu(int selected, const SystemInfo& info)
     addText(4, 4, "УПРАВЛЕНИЕ ШЛЮЗОМ");
     attroff(A_BOLD);
 
-    addText(6, 4, "Узел: %s", info.hostname.c_str());
+    addText(6, 4, "Узел: %s", info.system.hostname.c_str());
     addText(7, 4, "Device ID: %s",
-             info.identity.success ? info.identity.deviceId.c_str() : "ошибка идентификации");
+            info.identity.success ? info.identity.deviceId.c_str() : "ошибка идентификации");
 
     for (std::size_t i = 0; i < kMenuItems.size(); ++i)
     {
@@ -317,6 +187,119 @@ void drawMenu(int selected, const SystemInfo& info)
     refresh();
 }
 
+void drawSystem(const UiSnapshot& info)
+{
+    const auto& system = info.system;
+    drawFrame("СИСТЕМА");
+
+    attron(A_BOLD | COLOR_PAIR(kColorHeader));
+    addText(4, 3, "АППАРАТНАЯ ПЛАТФОРМА");
+    attroff(A_BOLD);
+    addText(5, 4, "Модель платы   : %s", system.boardModel.c_str());
+    addText(6, 4, "Совместимость  : %s", system.boardCompatible.c_str());
+    addText(7, 4, "Device ID      : %s",
+            info.identity.success ? info.identity.deviceId.c_str() : "ОШИБКА ИДЕНТИФИКАЦИИ");
+
+    attron(A_BOLD | COLOR_PAIR(kColorHeader));
+    addText(9, 3, "ОПЕРАЦИОННАЯ СИСТЕМА");
+    attroff(A_BOLD);
+    addText(10, 4, "Имя узла       : %s", system.hostname.c_str());
+    addText(11, 4, "Дистрибутив    : %s", system.operatingSystem.c_str());
+    addText(12, 4, "Ядро           : %s", system.kernel.c_str());
+    addText(13, 4, "Архитектура    : %s", system.architecture.c_str());
+
+    attron(A_BOLD | COLOR_PAIR(kColorHeader));
+    addText(15, 3, "РЕСУРСЫ И ВРЕМЯ РАБОТЫ");
+    attroff(A_BOLD);
+    addText(16, 4, "Процессоры     : %s", system.cpuCores.c_str());
+    addText(17, 4, "ОЗУ            : %s", system.memory.c_str());
+    addText(18, 4, "Корневая ФС    : %s", system.rootStorage.c_str());
+    addText(19, 4, "Время работы   : %s", system.uptime.c_str());
+    addText(20, 4, "Load average   : %s", system.loadAverage.c_str());
+    refresh();
+}
+
+void drawDiagnostics(const UiSnapshot& info)
+{
+    const auto& system = info.system;
+    drawFrame("ДИАГНОСТИКА");
+
+    attron(A_BOLD | COLOR_PAIR(kColorHeader));
+    addText(4, 3, "СЕТЕВАЯ КОНФИГУРАЦИЯ (ТОЛЬКО ЧТЕНИЕ)");
+    attroff(A_BOLD);
+    addText(5, 4, "Шлюз по умолчанию : %s", system.defaultGateway.c_str());
+
+    std::string dns = system.dnsServers.empty() ? "Не обнаружены" : "";
+    for (const auto& server : system.dnsServers)
+    {
+        if (!dns.empty())
+        {
+            dns += ", ";
+        }
+        dns += server;
+    }
+    addText(6, 4, "DNS               : %s", dns.c_str());
+
+    attron(A_BOLD | COLOR_PAIR(kColorHeader));
+    addText(8, 3, "СЕТЕВЫЕ ИНТЕРФЕЙСЫ");
+    attroff(A_BOLD);
+    addText(9, 4, "%-12s %-6s %-22s %s", "ИНТЕРФЕЙС", "LINK", "IPv4", "RX / TX");
+
+    if (system.interfaces.empty())
+    {
+        attron(COLOR_PAIR(kColorWarning));
+        addText(11, 4, "Сведения об интерфейсах недоступны.");
+        attroff(COLOR_PAIR(kColorWarning));
+    }
+    else
+    {
+        int row = 10;
+        for (const auto& interface : system.interfaces)
+        {
+            if (row >= LINES - 5)
+            {
+                break;
+            }
+            const int color = interface.state == "UP" ? kColorGood : kColorWarning;
+            attron(COLOR_PAIR(color));
+            addText(row++, 4, "%-12s %-6s %-22s %s/%s",
+                    interface.name.c_str(),
+                    interface.state.c_str(),
+                    interface.ipv4.empty() ? "-" : interface.ipv4.c_str(),
+                    formatTraffic(interface.rxBytes).c_str(),
+                    formatTraffic(interface.txBytes).c_str());
+            attroff(COLOR_PAIR(color));
+        }
+    }
+
+    attron(COLOR_PAIR(kColorWarning));
+    addText(LINES - 5, 4, "Проверки DNS/маршрутов/связи с COR-Link будут добавлены отдельно.");
+    attroff(COLOR_PAIR(kColorWarning));
+    refresh();
+}
+
+void drawPlaceholder(const char* title)
+{
+    drawFrame(title);
+    attron(COLOR_PAIR(kColorWarning) | A_BOLD);
+    addText(7, 4, "РАЗДЕЛ ЕЩЁ НЕ РЕАЛИЗОВАН");
+    attroff(A_BOLD);
+    addText(9, 4, "Этот экран будет подключён на следующем этапе разработки.");
+    refresh();
+}
+
+void drawHelp()
+{
+    drawFrame("ПОМОЩЬ");
+    addText(5, 4, "СТРЕЛКИ ВВЕРХ/ВНИЗ  Перемещение по меню");
+    addText(7, 4, "ENTER               Открыть выбранный раздел");
+    addText(9, 4, "ESC                 Вернуться в главное меню");
+    addText(11, 4, "F1                  Эта справка");
+    addText(13, 4, "F5                  Обновить системные сведения");
+    addText(15, 4, "F10                 Завершить работу интерфейса");
+    refresh();
+}
+
 bool terminalIsLargeEnough()
 {
     return LINES >= 24 && COLS >= 80;
@@ -337,7 +320,7 @@ int runTerminalUi()
     bool running = true;
     int selected = 0;
     int screen = -1;
-    SystemInfo info = collectSystemInfo();
+    UiSnapshot info = collectUiSnapshot();
 
     while (running)
     {
@@ -345,7 +328,7 @@ int runTerminalUi()
         {
             erase();
             addText(0, 0, "Требуется размер терминала не менее 80x24. Текущий: %dx%d",
-                     COLS, LINES);
+                    COLS, LINES);
             addText(2, 0, "Увеличьте окно терминала и нажмите любую клавишу.");
             refresh();
             const int key = getch();
@@ -362,7 +345,11 @@ int runTerminalUi()
         }
         else if (screen == 5)
         {
-            drawInformation(info);
+            drawSystem(info);
+        }
+        else if (screen == 6)
+        {
+            drawDiagnostics(info);
         }
         else
         {
@@ -397,15 +384,16 @@ int runTerminalUi()
                 else
                 {
                     screen = selected;
-                    info = collectSystemInfo();
+                    info = collectUiSnapshot();
                 }
             }
             break;
         case KEY_F(1):
-            screen = 100;
             drawHelp();
             (void)getch();
-            screen = -1;
+            break;
+        case KEY_F(5):
+            info = collectUiSnapshot();
             break;
         case 27:
             if (screen != -1)
@@ -421,11 +409,6 @@ int runTerminalUi()
             break;
         default:
             break;
-        }
-
-        if (screen == 100)
-        {
-            screen = -1;
         }
     }
 
