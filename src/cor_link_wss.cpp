@@ -110,11 +110,11 @@ WssState WssClient::state() const noexcept
 bool WssClient::sendText(const std::string& message)
 {
     if (!connected_.load() || stopping_.load())
-    {
         return false;
-    }
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (!connected_.load() || stopping_.load())
+            return false;
         outgoing_.push_back(message);
         if (lws_context* context = context_.load())
             lws_cancel_service(context);
