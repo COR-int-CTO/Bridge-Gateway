@@ -18,6 +18,16 @@ void secureWipe(std::string& value)
     value.clear();
 }
 
+struct AuthResponseWiper
+{
+    CorLinkAuthResponse& response;
+    ~AuthResponseWiper()
+    {
+        secureWipe(response.deviceToken);
+        secureWipe(response.sessionId);
+    }
+};
+
 std::string utcNow()
 {
     const std::time_t now = std::time(nullptr);
@@ -229,7 +239,8 @@ void CorLinkSession::workerLoop()
         };
 
         callbacks.onMessage = [&](const std::string& message) {
-            const CorLinkAuthResponse response = parseCorLinkAuthResponse(message);
+            CorLinkAuthResponse response = parseCorLinkAuthResponse(message);
+            AuthResponseWiper responseWiper{response};
             if (!response.valid) return;
 
             if (!response.authenticated)
