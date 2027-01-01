@@ -20,15 +20,14 @@ TLS-клиент CHZDR-BRIDGE обязан проверять цепочку д�
 
 ```json
 {
-  "device_id": "<hardware-device-id>",
   "email": "<COR-Link login>",
-  "password": "<password>",
   "token": "",
+  "password": "<password>",
   "node_name": "<gateway display name>"
 }
 ```
 
-Это соответствует legacy login, который уже используется COR-Bridge. Поле `device_id` должно совпадать с `session_id` в URL. Поле `token` передаётся пустым, как в существующем клиентском контракте.
+Это соответствует legacy login, который уже используется COR-Bridge. Порядок полей сохраняется: `email`, `token`, `password`, `node_name`. Аппаратный `device_id` передаётся только в URL как `session_id`, а не в JSON. Поле `token` при первичной привязке передаётся пустым.
 
 Backend проверяет email/password. После успешной проверки он обновляет запись устройства и выпускает device-scoped token. В ответе приходит:
 
@@ -57,12 +56,14 @@ Backend проверяет email/password. После успешной пров�
 
 ```json
 {
-  "device_id": "<hardware-device-id>",
-  "token": "<stored-device-token>"
+  "email": "<COR-Link login>",
+  "token": "<stored-device-token>",
+  "password": "",
+  "node_name": "<gateway display name>"
 }
 ```
 
-Backend проверяет токен, срок действия, владельца устройства, идентификатор устройства и соответствие query-параметра `session_id`. При ошибке сервер возвращает `authentication_failed` и закрывает соединение.
+Повторная авторизация использует те же legacy-поля в том же порядке, но с действующим device token и пустым паролем. Backend проверяет токен, срок действия, владельца устройства, идентификатор устройства и соответствие query-параметра `session_id`. При ошибке сервер возвращает `authentication_failed` и закрывает соединение.
 
 Если токен отозван, истёк или не прошёл проверку, UI должен запросить повторный ввод пароля. Нельзя бесконечно повторять заведомо неуспешную авторизацию тем же токеном.
 
