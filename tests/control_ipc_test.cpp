@@ -69,6 +69,18 @@ int main()
     require(tokenResult.success, "IPC должен принимать повторную авторизацию с пустым паролем");
     require(emptyPasswordReceived.load(), "пустой пароль должен передаваться без подмены");
 
+    chzdr::ControlIpcAuthRequest malformedAuth{
+        "user@example.com\\nforged", "temporary-secret", "TM-CP2B test node"};
+    const auto malformedResult = chzdr::submitControlAuth(malformedAuth, socketPath);
+    require(!malformedResult.success, "IPC должен отклонять поля с переводами строк");
+    require(malformedAuth.password.empty(), "пароль должен очищаться и при отклонённом запросе");
+
+    chzdr::ControlIpcAuthRequest oversizedAuth{
+        "user@example.com", std::string(1025, 'x'), "TM-CP2B test node"};
+    const auto oversizedResult = chzdr::submitControlAuth(oversizedAuth, socketPath);
+    require(!oversizedResult.success, "IPC должен отклонять поля больше 1024 байт");
+    require(oversizedAuth.password.empty(), "слишком длинный пароль должен очищаться");
+
     server.stop();
     require(lstat(socketPath.c_str(), &socketInfo) != 0,
             "при остановке сервер должен удалить принадлежащий ему сокет");
