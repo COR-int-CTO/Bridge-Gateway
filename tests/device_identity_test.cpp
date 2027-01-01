@@ -148,6 +148,20 @@ void testPlatformSelectionForRk3506b()
             "Для RK3506B должен возвращаться серийный номер платы");
 }
 
+void testUnknownPlatformIsRejected()
+{
+    const auto compatiblePath = writeFixture(
+        "unknown-compatible", asBytes(std::string("vendor,unknown-board\\0")));
+    const auto result = chzdr::readDeviceIdentity(
+        compatiblePath.string(),
+        (std::filesystem::temp_directory_path() / "unused-unknown-serial").string(),
+        (std::filesystem::temp_directory_path() / "must-not-use-unknown-nvmem").string(),
+        kTestOffset);
+    std::filesystem::remove(compatiblePath);
+
+    require(!result.success, "Неизвестная платформа должна быть отклонена");
+}
+
 void testPlatformSelectionKeepsNvmemForOtherPlatforms()
 {
     const auto compatiblePath = writeFixture(
@@ -185,6 +199,7 @@ int main()
         testInvalidDeviceTreeSerial();
         testMissingDeviceTreeSerial();
         testPlatformSelectionForRk3506b();
+        testUnknownPlatformIsRejected();
         testPlatformSelectionKeepsNvmemForOtherPlatforms();
         std::cout << "Все тесты device_identity пройдены" << std::endl;
         return 0;
