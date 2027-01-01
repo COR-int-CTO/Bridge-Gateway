@@ -5,7 +5,8 @@ pkg_check_modules(LIBWEBSOCKETS REQUIRED IMPORTED_TARGET libwebsockets)
 
 add_executable(chzdr-bridge
     src/main.cpp src/device_identity.cpp src/cor_link_protocol.cpp
-    src/cor_link_wss.cpp src/cor_link_token_store.cpp src/cor_link_account_store.cpp src/control_ipc.cpp)
+    src/cor_link_wss.cpp src/cor_link_token_store.cpp src/cor_link_account_store.cpp
+    src/cor_link_session.cpp src/control_ipc.cpp)
 target_compile_features(chzdr-bridge PRIVATE cxx_std_17)
 target_include_directories(chzdr-bridge PRIVATE src)
 target_link_libraries(chzdr-bridge PRIVATE PkgConfig::LIBWEBSOCKETS)
