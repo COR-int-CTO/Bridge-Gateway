@@ -104,26 +104,33 @@ bool CorLinkSession::submitCredentials(ControlIpcAuthRequest& request, std::stri
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!started_ || stopping_)
     {
-        secureWipe(request.password);
-        message = "Менеджер COR-Link не запущен";
-        return false;
-    }
-    if (pendingCredentials_)
-    {
-        secureWipe(request.password);
-        message = "Предыдущий запрос авторизации ещё обрабатывается";
-        return false;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!started_ || stopping_)
+        {
+            secureWipe(request.password);
+            message = "Менеджер COR-Link не запущен";
+            return false;
+        }
+        if (pendingCredentials_)
+        {
+            secureWipe(request.password);
+            message = "Предыдущий запрос авторизации ещё обрабатывается";
+            return false;
+        }
+
+        pending_.email = std::move(request.email);
+        pending_.password = std::move(request.password);
+        pending_.nodeName = std::move(request.nodeName);
+        pendingCredentials_ = true;
+        message = "Данные приняты; выполняется авторизация COR-Link";
     }
 
-    pending_.email = std::move(request.email);
-    pending_.password = std::move(request.password);
-    pending_.nodeName = std::move(request.nodeName);
-    pendingCredentials_ = true;
-    message = "Данные приняты; выполняется авторизация COR-Link";
     condition_.notify_all();
+    {
+        std::lock_guard<std::mutex> activeLock(activeMutex_);
+        if (activeClient_ != nullptr) activeClient_->stop();
+    }
     return true;
 }
 
