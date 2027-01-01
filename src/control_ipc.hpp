@@ -16,8 +16,22 @@ struct ControlIpcResult
     std::string error;
 };
 
+struct ControlIpcAuthRequest
+{
+    std::string email;
+    std::string password;
+    std::string nodeName;
+};
+
+using ControlIpcAuthHandler = std::function<bool(ControlIpcAuthRequest&, std::string&)>;
+
 // Клиентский запрос состояния демона через локальный Unix-сокет.
 ControlIpcResult queryControlStatus(
+    const std::string& socketPath = "/tmp/chzdr-bridge.sock");
+
+// Передаёт учётные данные демону. Пароль не сохраняется и не возвращается клиенту.
+ControlIpcResult submitControlAuth(
+    ControlIpcAuthRequest& request,
     const std::string& socketPath = "/tmp/chzdr-bridge.sock");
 
 // Сервер IPC принадлежит демону. Команды от UID, отличного от UID демона,
@@ -27,7 +41,8 @@ class ControlIpcServer
 public:
     explicit ControlIpcServer(
         std::string socketPath = "/tmp/chzdr-bridge.sock",
-        std::function<std::string()> statusProvider = {});
+        std::function<std::string()> statusProvider = {},
+        ControlIpcAuthHandler authHandler = {});
     ~ControlIpcServer();
 
     ControlIpcServer(const ControlIpcServer&) = delete;
@@ -42,6 +57,7 @@ private:
 
     std::string socketPath_;
     std::function<std::string()> statusProvider_;
+    ControlIpcAuthHandler authHandler_;
     std::atomic<bool> stopping_{false};
     int listenFd_ = -1;
     dev_t socketDevice_ = 0;
