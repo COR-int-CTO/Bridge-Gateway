@@ -160,6 +160,8 @@ void CorLinkSession::workerLoop()
     std::string token;
     const bool accountLoaded = accountStore_.load(account);
     const bool tokenLoaded = tokenStore_.load(token);
+    CorLinkAccount savedAccount = account;
+    bool haveSavedAccount = accountLoaded && tokenLoaded;
     if (!tokenLoaded) token.clear();
 
     if (tokenLoaded && !accountLoaded)
@@ -194,6 +196,11 @@ void CorLinkSession::workerLoop()
 
             if (pendingCredentials_)
             {
+                if (!token.empty() && !initialAuth)
+                {
+                    savedAccount = account;
+                    haveSavedAccount = true;
+                }
                 account.email = std::move(pending_.email);
                 account.nodeName = std::move(pending_.nodeName);
                 secureWipe(password);
@@ -294,6 +301,8 @@ void CorLinkSession::workerLoop()
                 }
 
                 token = response.deviceToken;
+                savedAccount = account;
+                haveSavedAccount = true;
                 secureWipe(password);
                 initialAuth = false;
             }
@@ -353,7 +362,11 @@ void CorLinkSession::workerLoop()
             else
             {
                 secureWipe(password);
-                if (initialAuth && !token.empty()) initialAuth = false;
+                if (initialAuth && !token.empty())
+                {
+                    if (haveSavedAccount) account = savedAccount;
+                    initialAuth = false;
+                }
                 if (token.empty())
                     setStatus(authError.empty() ? "Ошибка авторизации: требуется пароль" : authError);
             }
