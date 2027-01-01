@@ -27,14 +27,16 @@ target_compile_options(chzdr-bridge PRIVATE
 
 option(CHZDR_BUILD_UI "Собирать DOS-подобный интерфейс настройки" ON)
 if(CHZDR_BUILD_UI)
-    find_package(Curses QUIET)
-    if(CURSES_FOUND)
+    # Для корректного вывода UTF-8 используем именно wide-character ncurses.
+    find_path(NCURSESW_INCLUDE_DIR ncursesw/curses.h)
+    find_library(NCURSESW_LIBRARY NAMES ncursesw)
+    if(NCURSESW_INCLUDE_DIR AND NCURSESW_LIBRARY)
         add_executable(chzdr-bridge-ui
             src/ui_main.cpp
             src/terminal_ui.cpp
             src/device_identity.cpp
         )
-        target_include_directories(chzdr-bridge-ui PRIVATE ${CURSES_INCLUDE_DIRS} src)
+        target_include_directories(chzdr-bridge-ui PRIVATE ${NCURSESW_INCLUDE_DIR} src)
         target_compile_features(chzdr-bridge-ui PRIVATE cxx_std_17)
         set_target_properties(chzdr-bridge-ui PROPERTIES
             CXX_STANDARD 17
@@ -46,10 +48,10 @@ if(CHZDR_BUILD_UI)
             -Wextra
             -Wpedantic
         )
-        target_link_libraries(chzdr-bridge-ui PRIVATE ${CURSES_LIBRARIES})
+        target_link_libraries(chzdr-bridge-ui PRIVATE ${NCURSESW_LIBRARY})
         install(TARGETS chzdr-bridge-ui RUNTIME DESTINATION bin)
     else()
-        message(WARNING "Библиотека ncurses не найдена: chzdr-bridge-ui не будет собран. Установите пакет разработки ncurses или задайте -DCHZDR_BUILD_UI=OFF.")
+        message(WARNING "Библиотека ncursesw не найдена: chzdr-bridge-ui не будет собран. Установите пакет разработки ncurses или задайте -DCHZDR_BUILD_UI=OFF.")
     endif()
 endif()
 
