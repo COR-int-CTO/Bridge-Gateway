@@ -34,6 +34,7 @@ if(CHZDR_BUILD_UI)
         add_executable(chzdr-bridge-ui
             src/ui_main.cpp
             src/terminal_ui.cpp
+            src/system_info.cpp
             src/device_identity.cpp
         )
         target_include_directories(chzdr-bridge-ui PRIVATE ${NCURSESW_INCLUDE_DIR} src)
@@ -75,6 +76,24 @@ if(CHZDR_BUILD_TESTS)
         -Wpedantic
     )
     add_test(NAME device-identity COMMAND device-identity-test)
+
+    add_executable(system-info-test
+        tests/system_info_test.cpp
+        src/system_info.cpp
+    )
+    target_include_directories(system-info-test PRIVATE src)
+    target_compile_features(system-info-test PRIVATE cxx_std_17)
+    set_target_properties(system-info-test PROPERTIES
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+    )
+    target_compile_options(system-info-test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    add_test(NAME system-info COMMAND system-info-test)
 endif()
 
 install(TARGETS chzdr-bridge
