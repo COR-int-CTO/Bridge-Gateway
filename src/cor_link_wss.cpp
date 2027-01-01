@@ -291,6 +291,8 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
                                           message.size(), LWS_WRITE_TEXT);
             const bool writeFailed =
                 written < 0 || static_cast<std::size_t>(written) != message.size();
+            volatile unsigned char* bufferData = buffer.data();
+            for (std::size_t i = 0; i < buffer.size(); ++i) bufferData[i] = 0;
             secureWipe(message);
             if (writeFailed)
             {
