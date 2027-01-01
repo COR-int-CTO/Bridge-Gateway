@@ -3,7 +3,6 @@
 
 #include <cerrno>
 #include <cstring>
-#include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -11,6 +10,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <utility>
@@ -19,12 +19,20 @@ namespace chzdr
 {
 namespace
 {
-constexpr std::size_t kMaxRequest = 64;
+constexpr std::size_t kMaxField = 1024;
+constexpr std::size_t kMaxRequest = 2 + (kMaxField * 2 + 1) * 3;
 constexpr std::size_t kMaxStatus = 1024;
 
 void setError(std::string* error, const std::string& value)
 {
     if (error != nullptr) *error = value;
+}
+
+void secureWipe(std::string& value)
+{
+    volatile char* data = value.empty() ? nullptr : &value[0];
+    for (std::size_t i = 0; i < value.size(); ++i) data[i] = 0;
+    value.clear();
 }
 
 bool validSocketPath(const std::string& path)
@@ -65,6 +73,59 @@ bool readLine(int fd, std::string& line, std::size_t limit)
     }
     return false;
 }
+
+std::string encodeHex(const std::string& value)
+{
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string encoded;
+    encoded.reserve(value.size() * 2);
+    for (unsigned char ch : value)
+    {
+        encoded.push_back(digits[ch >> 4]);
+        encoded.push_back(digits[ch & 0x0f]);
+    }
+    return encoded;
+}
+
+int hexValue(char ch)
+{
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+}
+
+bool decodeHex(const std::string& encoded, std::string& value, bool allowEmpty)
+{
+    if ((encoded.size() & 1U) != 0 || encoded.size() > kMaxField * 2) return false;
+    if (encoded.empty() && !allowEmpty) return false;
+    value.clear();
+    value.reserve(encoded.size() / 2);
+    for (std::size_t i = 0; i < encoded.size(); i += 2)
+    {
+        const int hi = hexValue(encoded[i]);
+        const int lo = hexValue(encoded[i + 1]);
+        if (hi < 0 || lo < 0) return false;
+        value.push_back(static_cast<char>((hi << 4) | lo));
+    }
+    return value.find('\0') == std::string::npos &&
+           value.find('\n') == std::string::npos &&
+           value.find('\r') == std::string::npos;
+}
+
+bool parseAuthRequest(const std::string& line, ControlIpcAuthRequest& request)
+{
+    if (line.rfind("AUTH|", 0) != 0) return false;
+    const std::size_t first = line.find('|', 5);
+    if (first == std::string::npos) return false;
+    const std::size_t second = line.find('|', first + 1);
+    if (second == std::string::npos || line.find('|', second + 1) != std::string::npos) return false;
+
+    return decodeHex(line.substr(5, first - 5), request.email, false) &&
+           decodeHex(line.substr(first + 1, second - first - 1), request.password, true) &&
+           decodeHex(line.substr(second + 1), request.nodeName, false);
+}
+
 } // namespace
 
 ControlIpcResult queryControlStatus(const std::string& socketPath)
@@ -116,10 +177,76 @@ ControlIpcResult queryControlStatus(const std::string& socketPath)
     return result;
 }
 
+ControlIpcResult submitControlAuth(ControlIpcAuthRequest& request, const std::string& socketPath)
+{
+    ControlIpcResult result;
+    if (!validSocketPath(socketPath) || request.email.empty() || request.nodeName.empty() ||
+        request.email.size() > kMaxField || request.password.size() > kMaxField ||
+        request.nodeName.size() > kMaxField)
+    {
+        result.error = "Поля учётной записи пусты или превышают допустимый размер";
+        secureWipe(request.password);
+        return result;
+    }
+
+    std::string wire = "AUTH|" + encodeHex(request.email) + "|" +
+                       encodeHex(request.password) + "|" + encodeHex(request.nodeName) + "\n";
+    secureWipe(request.password);
+
+    const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0)
+    {
+        secureWipe(wire);
+        result.error = std::string("Не удалось создать IPC-клиент: ") + std::strerror(errno);
+        return result;
+    }
+
+    timeval timeout{};
+    timeout.tv_sec = 3;
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    std::memcpy(address.sun_path, socketPath.c_str(), socketPath.size() + 1);
+    if (connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0)
+    {
+        result.error = std::string("Демон CHZDR-BRIDGE недоступен: ") + std::strerror(errno);
+        close(fd);
+        secureWipe(wire);
+        return result;
+    }
+
+    std::string response;
+    const bool ok = writeAll(fd, wire.data(), wire.size()) &&
+                    readLine(fd, response, kMaxStatus + 16);
+    close(fd);
+    secureWipe(wire);
+
+    if (!ok)
+    {
+        result.error = "Нет ответа от демона на запрос авторизации";
+        return result;
+    }
+    if (response.rfind("OK ", 0) == 0)
+    {
+        result.success = true;
+        result.status = response.substr(3);
+    }
+    else
+    {
+        result.error = response.rfind("ERR ", 0) == 0
+            ? response.substr(4) : "Демон вернул некорректный ответ IPC";
+    }
+    return result;
+}
+
 ControlIpcServer::ControlIpcServer(
-    std::string socketPath, std::function<std::string()> statusProvider)
+    std::string socketPath, std::function<std::string()> statusProvider,
+    ControlIpcAuthHandler authHandler)
     : socketPath_(std::move(socketPath)),
       statusProvider_(std::move(statusProvider)),
+      authHandler_(std::move(authHandler)),
       ownerUid_(geteuid())
 {
 }
@@ -238,10 +365,7 @@ bool ControlIpcServer::start(std::string* error)
 void ControlIpcServer::stop()
 {
     stopping_.store(true);
-    if (listenFd_ >= 0)
-    {
-        (void)shutdown(listenFd_, SHUT_RDWR);
-    }
+    if (listenFd_ >= 0) (void)shutdown(listenFd_, SHUT_RDWR);
     if (worker_.joinable()) worker_.join();
     if (listenFd_ >= 0)
     {
@@ -294,27 +418,44 @@ void ControlIpcServer::serve()
             credentials.uid == ownerUid_;
 
         timeval timeout{};
-        timeout.tv_sec = 1;
+        timeout.tv_sec = 2;
         (void)setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
         (void)setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 
         std::string request;
-        if (trusted && readLine(client, request, kMaxRequest) && request == "STATUS")
+        std::string response = "ERR access-denied\n";
+        if (trusted && readLine(client, request, kMaxRequest))
         {
-            std::string status = statusProvider_ ? statusProvider_() : "работает";
-            if (status.size() > kMaxStatus) status.resize(kMaxStatus);
-            for (char& ch : status)
+            if (request == "STATUS")
             {
-                if (ch == '\n' || ch == '\r' || ch == '\0') ch = ' ';
+                std::string status = statusProvider_ ? statusProvider_() : "работает";
+                if (status.size() > kMaxStatus) status.resize(kMaxStatus);
+                for (char& ch : status)
+                    if (ch == '\n' || ch == '\r' || ch == '\0') ch = ' ';
+                response = "OK " + status + "\n";
             }
-            const std::string response = "OK " + status + "\n";
-            (void)writeAll(client, response.data(), response.size());
+            else if (request.rfind("AUTH|", 0) == 0 && authHandler_)
+            {
+                ControlIpcAuthRequest auth;
+                if (parseAuthRequest(request, auth))
+                {
+                    std::string message;
+                    bool accepted = false;
+                    try { accepted = authHandler_(auth, message); }
+                    catch (...) { message = "Внутренняя ошибка обработки авторизации"; }
+                    secureWipe(auth.password);
+                    if (message.size() > kMaxStatus) message.resize(kMaxStatus);
+                    for (char& ch : message)
+                        if (ch == '\n' || ch == '\r' || ch == '\0') ch = ' ';
+                    response = accepted ? "OK " + (message.empty() ? "запрос принят" : message) + "\n"
+                                        : "ERR " + (message.empty() ? "запрос отклонён" : message) + "\n";
+                }
+                else response = "ERR invalid-auth-request\n";
+            }
+            else response = "ERR unsupported-command\n";
         }
-        else
-        {
-            constexpr char denied[] = "ERR access-denied\n";
-            (void)writeAll(client, denied, sizeof(denied) - 1);
-        }
+        (void)writeAll(client, response.data(), response.size());
+        secureWipe(request);
         close(client);
     }
 }
