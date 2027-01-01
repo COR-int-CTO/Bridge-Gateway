@@ -1,4 +1,5 @@
 #include "device_identity.hpp"
+#include "control_ipc.hpp"
 
 #include <chrono>
 #include <csignal>
@@ -46,6 +47,18 @@ int main()
 
     std::cout << "[CHZDR-BRIDGE] Аппаратный device_id: "
               << identity.deviceId << std::endl;
+    chzdr::ControlIpcServer controlIpc(
+        "/tmp/chzdr-bridge.sock",
+        [] { return std::string("демон работает"); });
+    std::string ipcError;
+    if (!controlIpc.start(&ipcError))
+    {
+        std::cerr << "[CHZDR-BRIDGE] Ошибка запуска локального IPC: "
+                  << ipcError << std::endl;
+        return 1;
+    }
+
+    std::cout << "[CHZDR-BRIDGE] Локальный IPC запущен (/tmp/chzdr-bridge.sock, права 0600)" << std::endl;
     std::cout << "[CHZDR-BRIDGE] Ожидание сигнала завершения" << std::endl;
 
     auto lastDiagnostic = std::chrono::steady_clock::now();
