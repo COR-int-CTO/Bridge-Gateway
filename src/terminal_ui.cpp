@@ -45,15 +45,16 @@ struct SystemInfo
     std::vector<InterfaceInfo> interfaces;
 };
 
+// Порядок и структура разделов повторяют главное меню COR-Bridge.
 const std::array<const char*, 8> kMenuItems = {
-    "Состояние шлюза",
-    "Авторизация COR-Link",
+    "Учётная запись",
     "Сетевые настройки",
-    "Подключения к серверам",
-    "Настройка RS485",
+    "Wi-Fi",
+    "Modbus",
+    "Пользователь",
+    "Система",
     "Диагностика",
-    "Журнал событий",
-    "Системная информация"
+    "Выйти"
 };
 
 SystemInfo collectSystemInfo()
@@ -249,6 +250,9 @@ void drawInformation(const SystemInfo& info)
     addText(10, 4, "Терминал       : %s", getenv("TERM") ? getenv("TERM") : "не определён");
     addText(12, 4, "Аппаратный ID  : %s",
              info.identity.success ? info.identity.deviceId.c_str() : "недоступен");
+    attron(COLOR_PAIR(kColorWarning));
+    addText(15, 4, "Системные операции будут добавлены на следующем этапе.");
+    attroff(COLOR_PAIR(kColorWarning));
     refresh();
 }
 
@@ -287,6 +291,13 @@ void drawMenu(int selected, const SystemInfo& info)
 
     for (std::size_t i = 0; i < kMenuItems.size(); ++i)
     {
+        if (i == 7)
+        {
+            attron(COLOR_PAIR(kColorHeader));
+            mvhline(18, 3, ACS_HLINE, std::max(1, COLS - 6));
+            attroff(COLOR_PAIR(kColorHeader));
+        }
+
         const int row = 10 + static_cast<int>(i);
         if (static_cast<int>(i) == selected)
         {
@@ -349,11 +360,7 @@ int runTerminalUi()
         {
             drawMenu(selected, info);
         }
-        else if (screen == 0)
-        {
-            drawStatus(info);
-        }
-        else if (screen == 7)
+        else if (screen == 5)
         {
             drawInformation(info);
         }
@@ -383,8 +390,15 @@ int runTerminalUi()
         case KEY_ENTER:
             if (screen == -1)
             {
-                screen = selected;
-                info = collectSystemInfo();
+                if (selected == 7)
+                {
+                    running = false;
+                }
+                else
+                {
+                    screen = selected;
+                    info = collectSystemInfo();
+                }
             }
             break;
         case KEY_F(1):
@@ -397,10 +411,6 @@ int runTerminalUi()
             if (screen != -1)
             {
                 screen = -1;
-            }
-            else
-            {
-                running = false;
             }
             break;
         case KEY_F(10):
