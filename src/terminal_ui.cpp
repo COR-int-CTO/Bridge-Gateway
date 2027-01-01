@@ -387,10 +387,15 @@ bool promptInput(const char* label, std::string& value, bool masked)
             continue;
 
         value.append(encoded, length);
-        const int width = std::max(1, ::wcwidth(static_cast<wchar_t>(input)));
+        const int width = masked ? 1 :
+            std::max(1, ::wcwidth(static_cast<wchar_t>(input)));
         displayWidths.push_back(width);
         if (masked) addch('*');
-        else addnwstr(reinterpret_cast<const wchar_t*>(&input), 1);
+        else
+        {
+            const wchar_t displayChar = static_cast<wchar_t>(input);
+            addnwstr(&displayChar, 1);
+        }
     }
 }
 
