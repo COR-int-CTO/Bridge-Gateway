@@ -26,8 +26,6 @@ int main()
         "pa\"ss\\word",
         "Шлюз CP2B");
 
-    require(initial.find("\"device_id\":\"4771d81d18d954bd\"") != std::string::npos,
-            "первичная авторизация должна содержать device_id");
     require(initial.find("\"email\":\"operator@example.com\"") != std::string::npos,
             "первичная авторизация должна содержать email");
     require(initial.find("\"password\":\"pa\\\"ss\\\\word\"") != std::string::npos,
@@ -36,7 +34,7 @@ int main()
             "первичная авторизация должна передавать пустой token");
 
     require(initial.find("\"device_id\"") == std::string::npos,
-            "device_id не должен дублироваться в JSON");
+            "device_id не должен передаваться в JSON");
     require(chzdr::buildLegacyWssPath("4771d81d18d954bd") ==
                 "/dev-modbus/devices?session_id=4771d81d18d954bd",
             "device_id должен передаваться в URL как session_id");
