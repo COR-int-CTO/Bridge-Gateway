@@ -294,11 +294,11 @@ void drawMenu(int selected, const SystemInfo& info)
         if (i == 7)
         {
             attron(COLOR_PAIR(kColorHeader));
-            mvhline(18, 3, ACS_HLINE, std::max(1, COLS - 6));
+            mvhline(17, 3, ACS_HLINE, std::max(1, COLS - 6));
             attroff(COLOR_PAIR(kColorHeader));
         }
 
-        const int row = 10 + static_cast<int>(i);
+        const int row = (i == 7) ? 18 : 10 + static_cast<int>(i);
         if (static_cast<int>(i) == selected)
         {
             attron(COLOR_PAIR(kColorSelected) | A_BOLD);
