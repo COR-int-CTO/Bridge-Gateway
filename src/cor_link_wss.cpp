@@ -10,6 +10,13 @@ namespace chzdr
 {
 namespace
 {
+void secureWipe(std::string& value)
+{
+    volatile char* data = value.empty() ? nullptr : &value[0];
+    for (std::size_t i = 0; i < value.size(); ++i) data[i] = 0;
+    value.clear();
+}
+
 constexpr char kProtocolName[] = "chzdr-wss";
 
 const lws_protocols kProtocols[] = {
@@ -32,6 +39,9 @@ WssClient::~WssClient()
         context = context_.exchange(nullptr);
     }
     if (context != nullptr) lws_context_destroy(context);
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (auto& message : outgoing_) secureWipe(message);
+    outgoing_.clear();
 }
 
 bool WssClient::validateConfig(const WssConfig& config, std::string* error)
@@ -116,6 +126,8 @@ void WssClient::stop()
 {
     stopping_.store(true);
     std::lock_guard<std::mutex> lock(mutex_);
+    for (auto& message : outgoing_) secureWipe(message);
+    outgoing_.clear();
     if (lws_context* context = context_.load())
         lws_cancel_service(context);
 }
@@ -222,7 +234,7 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
 
     case LWS_CALLBACK_CLIENT_RECEIVE:
     {
-        const std::string message(static_cast<const char*>(in), len);
+        std::string message(static_cast<const char*>(in), len);
         if (message == "ping")
         {
             {
@@ -235,6 +247,7 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
         {
             callbacks_.onMessage(message);
         }
+        secureWipe(message);
         break;
     }
 
@@ -266,7 +279,10 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
             std::memcpy(buffer.data() + LWS_PRE, message.data(), message.size());
             const int written = lws_write(wsi, buffer.data() + LWS_PRE,
                                           message.size(), LWS_WRITE_TEXT);
-            if (written < 0 || static_cast<std::size_t>(written) != message.size())
+            const bool writeFailed =
+                written < 0 || static_cast<std::size_t>(written) != message.size();
+            secureWipe(message);
+            if (writeFailed)
             {
                 setError("Ошибка отправки текстового WSS-сообщения");
                 return -1;
