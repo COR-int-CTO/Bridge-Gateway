@@ -289,9 +289,22 @@ void CorLinkSession::workerLoop()
                 }
 
                 std::string storeError;
-                if (!accountStore_.save(account, &storeError) ||
-                    !tokenStore_.save(response.deviceToken, &storeError))
+                const bool accountSaved = accountStore_.save(account, &storeError);
+                const bool tokenSaved = accountSaved &&
+                    tokenStore_.save(response.deviceToken, &storeError);
+                if (!accountSaved || !tokenSaved)
                 {
+                    if (accountSaved && haveSavedAccount)
+                    {
+                        std::string restoreError;
+                        if (!accountStore_.save(savedAccount, &restoreError))
+                        {
+                            std::string ignored;
+                            (void)tokenStore_.remove(&ignored);
+                            storeError += "; не удалось восстановить прежнюю учётную запись: " +
+                                          restoreError;
+                        }
+                    }
                     tokenSaveFailed = true;
                     authRejected = true;
                     authError = "Не удалось надёжно сохранить данные COR-Link: " + storeError;
