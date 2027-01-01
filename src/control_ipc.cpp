@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include <array>
@@ -28,7 +29,8 @@ void setError(std::string* error, const std::string& value)
 
 bool validSocketPath(const std::string& path)
 {
-    return !path.empty() && path.size() < sizeof(sockaddr_un::sun_path);
+    sockaddr_un address{};
+    return !path.empty() && path.size() < sizeof(address.sun_path);
 }
 
 bool writeAll(int fd, const char* data, std::size_t size)
@@ -148,6 +150,36 @@ bool ControlIpcServer::start(std::string* error)
             setError(error, "IPC-путь уже занят объектом с другим типом или владельцем");
             return false;
         }
+
+        const int probe = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (probe >= 0)
+        {
+            sockaddr_un probeAddress{};
+            probeAddress.sun_family = AF_UNIX;
+            std::memcpy(probeAddress.sun_path, socketPath_.c_str(), socketPath_.size() + 1);
+            const int connected = connect(
+                probe, reinterpret_cast<sockaddr*>(&probeAddress), sizeof(probeAddress));
+            const int connectError = errno;
+            close(probe);
+            if (connected == 0)
+            {
+                setError(error, "IPC-сервер уже запущен");
+                return false;
+            }
+            if (connectError != ECONNREFUSED && connectError != ENOENT)
+            {
+                setError(error, std::string("Не удалось проверить существующий IPC-сокет: ") +
+                                std::strerror(connectError));
+                return false;
+            }
+        }
+        else
+        {
+            setError(error, std::string("Не удалось проверить существующий IPC-сокет: ") +
+                            std::strerror(errno));
+            return false;
+        }
+
         if (unlink(socketPath_.c_str()) != 0)
         {
             setError(error, std::string("Не удалось удалить старый IPC-сокет: ") +
@@ -208,11 +240,14 @@ void ControlIpcServer::stop()
     stopping_.store(true);
     if (listenFd_ >= 0)
     {
-        shutdown(listenFd_, SHUT_RDWR);
+        (void)shutdown(listenFd_, SHUT_RDWR);
+    }
+    if (worker_.joinable()) worker_.join();
+    if (listenFd_ >= 0)
+    {
         close(listenFd_);
         listenFd_ = -1;
     }
-    if (worker_.joinable()) worker_.join();
     removeOwnedSocket();
 }
 
