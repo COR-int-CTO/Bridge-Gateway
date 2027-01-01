@@ -1,5 +1,6 @@
 #include "control_ipc.hpp"
 
+#include <atomic>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -26,7 +27,19 @@ int main()
     require(root != nullptr, "временный каталог должен создаваться");
 
     const std::string socketPath = std::string(root) + "/control.sock";
-    chzdr::ControlIpcServer server(socketPath, [] { return "готов"; });
+    std::atomic<bool> authReceived{false};
+    std::atomic<bool> emptyPasswordReceived{false};
+    chzdr::ControlIpcServer server(
+        socketPath,
+        [] { return "готов"; },
+        [&](chzdr::ControlIpcAuthRequest& request, std::string& message) {
+            authReceived.store(request.email == "user@example.com" &&
+                               request.nodeName == "TM-CP2B test node" &&
+                               request.password == "secret-pass");
+            emptyPasswordReceived.store(request.password.empty());
+            message = "данные приняты";
+            return true;
+        });
     std::string error;
     require(server.start(&error), "IPC-сервер должен запускаться");
 
@@ -42,6 +55,19 @@ int main()
     const auto result = chzdr::queryControlStatus(socketPath);
     require(result.success, "IPC-клиент должен получать ответ");
     require(result.status == "готов", "IPC должен передавать состояние демона");
+
+    chzdr::ControlIpcAuthRequest initialAuth{
+        "user@example.com", "secret-pass", "TM-CP2B test node"};
+    const auto authResult = chzdr::submitControlAuth(initialAuth, socketPath);
+    require(authResult.success, "IPC должен принимать первичную авторизацию");
+    require(authReceived.load(), "IPC должен передавать email, пароль и node_name без искажений");
+    require(initialAuth.password.empty(), "клиентский буфер пароля должен очищаться после отправки");
+
+    chzdr::ControlIpcAuthRequest tokenAuth{
+        "user@example.com", "", "TM-CP2B test node"};
+    const auto tokenResult = chzdr::submitControlAuth(tokenAuth, socketPath);
+    require(tokenResult.success, "IPC должен принимать повторную авторизацию с пустым паролем");
+    require(emptyPasswordReceived.load(), "пустой пароль должен передаваться без подмены");
 
     server.stop();
     require(lstat(socketPath.c_str(), &socketInfo) != 0,
