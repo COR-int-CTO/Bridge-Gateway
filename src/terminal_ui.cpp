@@ -368,7 +368,6 @@ bool promptInput(const char* label, std::string& value, bool masked)
 void runAccountForm()
 {
     chzdr::ControlIpcAuthRequest request;
-    std::string message;
     if (!promptInput("Email COR-Link:", request.email, false)) return;
     if (!promptInput("Пароль COR-Link:", request.password, true))
     {
