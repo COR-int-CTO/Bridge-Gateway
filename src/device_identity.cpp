@@ -16,6 +16,8 @@ namespace
 constexpr std::size_t kSocUuidSize = 8;
 constexpr std::size_t kDeviceTreeSerialSize = 16;
 constexpr char kRk3506bCp2bCompatible[] = "rockchip,rk3506b-cp2b";
+constexpr char kMt7986Compatible[] = "mediatek,mt7986";
+constexpr char kBpiR3Compatible[] = "bananapi,bpi-r3";
 
 DeviceIdentityResult failure(const std::string& message)
 {
@@ -161,9 +163,13 @@ DeviceIdentityResult readDeviceIdentity(const std::string& compatiblePath,
         return readDeviceTreeSerial(serialPath);
     }
 
-    // Сохраняем прежний механизм MT7986 для BPI-R3 и совместимость
-    // с существующей конфигурацией проекта.
-    return readSocUuid(nvmemPath, nvmemOffset);
+    if (compatible.find(kMt7986Compatible) != std::string::npos ||
+        compatible.find(kBpiR3Compatible) != std::string::npos)
+    {
+        return readSocUuid(nvmemPath, nvmemOffset);
+    }
+
+    return failure("Для данной платформы не настроен источник аппаратной идентичности");
 }
 
 } // namespace chzdr
