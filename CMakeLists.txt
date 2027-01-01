@@ -25,6 +25,34 @@ target_compile_options(chzdr-bridge PRIVATE
     -Wpedantic
 )
 
+option(CHZDR_BUILD_UI "Собирать DOS-подобный интерфейс настройки" ON)
+if(CHZDR_BUILD_UI)
+    find_package(Curses QUIET)
+    if(CURSES_FOUND)
+        add_executable(chzdr-bridge-ui
+            src/ui_main.cpp
+            src/terminal_ui.cpp
+            src/device_identity.cpp
+        )
+        target_include_directories(chzdr-bridge-ui PRIVATE ${CURSES_INCLUDE_DIRS} src)
+        target_compile_features(chzdr-bridge-ui PRIVATE cxx_std_17)
+        set_target_properties(chzdr-bridge-ui PROPERTIES
+            CXX_STANDARD 17
+            CXX_STANDARD_REQUIRED ON
+            CXX_EXTENSIONS OFF
+        )
+        target_compile_options(chzdr-bridge-ui PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        target_link_libraries(chzdr-bridge-ui PRIVATE ${CURSES_LIBRARIES})
+        install(TARGETS chzdr-bridge-ui RUNTIME DESTINATION bin)
+    else()
+        message(WARNING "Библиотека ncurses не найдена: chzdr-bridge-ui не будет собран. Установите пакет разработки ncurses или задайте -DCHZDR_BUILD_UI=OFF.")
+    endif()
+endif()
+
 option(CHZDR_BUILD_TESTS "Собирать модульные тесты" OFF)
 if(CHZDR_BUILD_TESTS)
     enable_testing()
