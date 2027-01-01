@@ -3,7 +3,7 @@
 #include "device_identity.hpp"
 
 #include <arpa/inet.h>
-#include <curses.h>
+#include <ncursesw/curses.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <sys/utsname.h>
@@ -13,6 +13,8 @@
 #include <array>
 #include <clocale>
 #include <cstdio>
+#include <cstdarg>
+#include <cwchar>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -108,6 +110,40 @@ SystemInfo collectSystemInfo()
     return info;
 }
 
+
+void addText(int row, int column, const char* format, ...)
+{
+    std::array<char, 1024> utf8{};
+    va_list args;
+    va_start(args, format);
+    const int written = std::vsnprintf(utf8.data(), utf8.size(), format, args);
+    va_end(args);
+
+    if (written < 0)
+    {
+        return;
+    }
+
+    std::array<wchar_t, 1024> wide{};
+    std::mbstate_t state{};
+    const char* source = utf8.data();
+    const std::size_t converted =
+        std::mbsrtowcs(wide.data(), &source, wide.size() - 1, &state);
+
+    if (converted == static_cast<std::size_t>(-1))
+    {
+        // При ошибке преобразования не передаём повреждённую строку в ncurses.
+        mvaddstr(row, column, "[UTF-8 error]");
+        return;
+    }
+
+    const int available = std::max(0, COLS - column - 1);
+    if (available > 0)
+    {
+        mvaddnwstr(row, column, wide.data(), available);
+    }
+}
+
 void initializeColors()
 {
     start_color();
@@ -132,7 +168,7 @@ void drawFrame(const char* title)
 
     attron(COLOR_PAIR(kColorHeader) | A_BOLD);
     mvhline(2, 1, ACS_HLINE, width - 2);
-    mvprintw(1, 2, " CHZDR-BRIDGE  v0.2.1 ");
+    addText(1, 2, " CHZDR-BRIDGE  v0.2.1 ");
     mvprintw(1, std::max(30, width - 36), " Connected Hub / %s ", title);
     attroff(A_BOLD);
     mvhline(height - 3, 1, ACS_HLINE, width - 2);
