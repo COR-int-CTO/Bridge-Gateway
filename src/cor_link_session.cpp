@@ -304,17 +304,26 @@ void CorLinkSession::workerLoop()
         };
 
         WssClient client(std::move(config), std::move(callbacks));
-        activeClient = &client;
+        bool runClient = false;
         {
             std::lock_guard<std::mutex> activeLock(activeMutex_);
-            activeClient_ = &client;
+            {
+                std::lock_guard<std::mutex> stateLock(mutex_);
+                runClient = !stopping_;
+            }
+            if (runClient)
+            {
+                activeClient_ = &client;
+                activeClient = &client;
+            }
         }
-        (void)client.run();
+        if (runClient) (void)client.run();
         {
             std::lock_guard<std::mutex> activeLock(activeMutex_);
             activeClient_ = nullptr;
         }
         activeClient = nullptr;
+        if (!runClient) break;
 
         if (authRejected)
         {
