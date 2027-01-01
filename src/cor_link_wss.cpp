@@ -1,0 +1,302 @@
+#include "cor_link_wss.hpp"
+
+#include <libwebsockets.h>
+
+#include <algorithm>
+#include <cstring>
+#include <utility>
+
+namespace chzdr
+{
+namespace
+{
+constexpr char kProtocolName[] = "chzdr-wss";
+
+const lws_protocols kProtocols[] = {
+    {kProtocolName, &WssClient::protocolCallback, 0, 64 * 1024, 0, nullptr, 0},
+    {nullptr, nullptr, 0, 0, 0, nullptr, 0}
+};
+} // namespace
+
+WssClient::WssClient(WssConfig config, WssCallbacks callbacks)
+    : config_(std::move(config)), callbacks_(std::move(callbacks))
+{
+}
+
+WssClient::~WssClient()
+{
+    stop();
+    if (context_ != nullptr)
+    {
+        lws_context_destroy(context_);
+        context_ = nullptr;
+    }
+}
+
+bool WssClient::validateConfig(const WssConfig& config, std::string* error)
+{
+    const auto fail = [error](const char* message) {
+        if (error != nullptr)
+        {
+            *error = message;
+        }
+        return false;
+    };
+
+    if (config.host.empty() || config.host.find_first_of("/?# \t\r\n") != std::string::npos)
+    {
+        return fail("Некорректное имя WSS-сервера");
+    }
+    if (config.port == 0)
+    {
+        return fail("Порт WSS должен быть в диапазоне 1–65535");
+    }
+    if (config.path.empty() || config.path.front() != '/' ||
+        config.path.find_first_of("\r\n ") != std::string::npos)
+    {
+        return fail("Путь WSS должен начинаться с '/' и не содержать пробелы или переводы строк");
+    }
+    if (config.path.find('#') != std::string::npos)
+    {
+        return fail("Фрагмент URL недопустим в пути WSS");
+    }
+    if (error != nullptr)
+    {
+        error->clear();
+    }
+    return true;
+}
+
+void WssClient::setState(WssState newState, const std::string& detail)
+{
+    state_.store(newState);
+    if (callbacks_.onState)
+    {
+        callbacks_.onState(newState, detail);
+    }
+}
+
+void WssClient::setError(const std::string& error)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        lastError_ = error;
+    }
+    setState(WssState::Error, error);
+}
+
+std::string WssClient::lastError() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return lastError_;
+}
+
+WssState WssClient::state() const noexcept
+{
+    return state_.load();
+}
+
+bool WssClient::sendText(const std::string& message)
+{
+    if (!connected_.load() || stopping_.load())
+    {
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        outgoing_.push_back(message);
+    }
+    if (context_ != nullptr)
+    {
+        lws_cancel_service(context_);
+    }
+    return true;
+}
+
+void WssClient::stop()
+{
+    stopping_.store(true);
+    if (context_ != nullptr)
+    {
+        lws_cancel_service(context_);
+    }
+}
+
+bool WssClient::run()
+{
+    std::string validationError;
+    if (!validateConfig(config_, &validationError))
+    {
+        setError(validationError);
+        return false;
+    }
+
+    stopping_.store(false);
+    connected_.store(false);
+    setState(WssState::Connecting);
+
+    lws_context_creation_info contextInfo{};
+    contextInfo.port = CONTEXT_PORT_NO_LISTEN;
+    contextInfo.protocols = kProtocols;
+    contextInfo.options = LWS_SERVER_OPTION_DO_SSL_GLOBAL_INIT;
+    contextInfo.user = this;
+    if (!config_.caFile.empty())
+    {
+        contextInfo.client_ssl_ca_filepath = config_.caFile.c_str();
+    }
+
+    context_ = lws_create_context(&contextInfo);
+    if (context_ == nullptr)
+    {
+        setError("Не удалось создать WSS-контекст libwebsockets");
+        return false;
+    }
+
+    lws_client_connect_info connectInfo{};
+    connectInfo.context = context_;
+    connectInfo.address = config_.host.c_str();
+    connectInfo.port = config_.port;
+    connectInfo.path = config_.path.c_str();
+    connectInfo.host = config_.host.c_str();
+    connectInfo.origin = config_.host.c_str();
+    connectInfo.protocol = kProtocolName;
+    connectInfo.ssl_connection = LCCSCF_USE_SSL;
+
+    if (lws_client_connect_via_info(&connectInfo) == nullptr)
+    {
+        setError("Не удалось инициировать WSS-соединение");
+        lws_context_destroy(context_);
+        context_ = nullptr;
+        return false;
+    }
+
+    while (!stopping_.load())
+    {
+        const int result = lws_service(context_, 1000);
+        if (result < 0)
+        {
+            setError("Ошибка цикла обслуживания libwebsockets");
+            break;
+        }
+        if (state_.load() == WssState::Error)
+        {
+            break;
+        }
+    }
+
+    connected_.store(false);
+    if (state_.load() != WssState::Error)
+    {
+        setState(WssState::Disconnected);
+    }
+    lws_context_destroy(context_);
+    context_ = nullptr;
+    return state_.load() != WssState::Error;
+}
+
+int WssClient::protocolCallback(struct lws* wsi, int reason, void* user,
+                                void* in, std::size_t len)
+{
+    (void)user;
+    auto* context = lws_get_context(wsi);
+    auto* self = static_cast<WssClient*>(lws_context_user(context));
+    return self == nullptr ? 0 : self->handleCallback(wsi, reason, in, len);
+}
+
+int WssClient::handleCallback(struct lws* wsi, int reason, void* in, std::size_t len)
+{
+    switch (reason)
+    {
+    case LWS_CALLBACK_CLIENT_ESTABLISHED:
+        connected_.store(true);
+        setState(WssState::Connected);
+        break;
+
+    case LWS_CALLBACK_CLIENT_RECEIVE:
+    {
+        const std::string message(static_cast<const char*>(in), len);
+        if (message == "ping")
+        {
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                pongPending_ = true;
+            }
+            lws_callback_on_writable(wsi);
+        }
+        else if (callbacks_.onMessage)
+        {
+            callbacks_.onMessage(message);
+        }
+        break;
+    }
+
+    case LWS_CALLBACK_CLIENT_WRITEABLE:
+    {
+        std::string message;
+        bool sendPong = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (pongPending_)
+            {
+                pongPending_ = false;
+                sendPong = true;
+            }
+            else if (!outgoing_.empty())
+            {
+                message = std::move(outgoing_.front());
+                outgoing_.erase(outgoing_.begin());
+            }
+        }
+
+        if (sendPong)
+        {
+            message = "pong";
+        }
+        if (!message.empty())
+        {
+            std::vector<unsigned char> buffer(LWS_PRE + message.size());
+            std::memcpy(buffer.data() + LWS_PRE, message.data(), message.size());
+            const int written = lws_write(wsi, buffer.data() + LWS_PRE,
+                                          message.size(), LWS_WRITE_TEXT);
+            if (written < 0 || static_cast<std::size_t>(written) != message.size())
+            {
+                setError("Ошибка отправки текстового WSS-сообщения");
+                return -1;
+            }
+        }
+
+        bool more = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            more = pongPending_ || !outgoing_.empty();
+        }
+        if (more)
+        {
+            lws_callback_on_writable(wsi);
+        }
+        break;
+    }
+
+    case LWS_CALLBACK_CLIENT_CONNECTION_ERROR:
+    {
+        const char* detail = in == nullptr ? nullptr : static_cast<const char*>(in);
+        connected_.store(false);
+        setError(detail == nullptr ? "Ошибка WSS-соединения (DNS/TCP/TLS)" : detail);
+        break;
+    }
+
+    case LWS_CALLBACK_CLIENT_CLOSED:
+        connected_.store(false);
+        if (!stopping_.load() && state_.load() != WssState::Error)
+        {
+            setState(WssState::Disconnected, "WSS-соединение закрыто сервером");
+        }
+        break;
+
+    default:
+        break;
+    }
+    return 0;
+}
+
+} // namespace chzdr

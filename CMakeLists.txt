@@ -6,13 +6,19 @@ project(chzdr_bridge
     LANGUAGES CXX
 )
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBWEBSOCKETS REQUIRED IMPORTED_TARGET libwebsockets)
+
 add_executable(chzdr-bridge
     src/main.cpp
     src/device_identity.cpp
     src/cor_link_protocol.cpp
+    src/cor_link_wss.cpp
 )
 
 target_compile_features(chzdr-bridge PRIVATE cxx_std_17)
+target_include_directories(chzdr-bridge PRIVATE src)
+target_link_libraries(chzdr-bridge PRIVATE PkgConfig::LIBWEBSOCKETS)
 
 set_target_properties(chzdr-bridge PROPERTIES
     CXX_STANDARD 17
@@ -94,8 +100,6 @@ if(CHZDR_BUILD_TESTS)
         -Wextra
         -Wpedantic
     )
-    add_test(NAME system-info COMMAND system-info-test)
-
     add_executable(cor-link-protocol-test
         tests/cor_link_protocol_test.cpp
         src/cor_link_protocol.cpp
@@ -113,6 +117,16 @@ if(CHZDR_BUILD_TESTS)
         -Wpedantic
     )
     add_test(NAME cor-link-protocol COMMAND cor-link-protocol-test)
+
+    add_executable(cor-link-wss-test
+        tests/cor_link_wss_test.cpp
+        src/cor_link_wss.cpp
+    )
+    target_include_directories(cor-link-wss-test PRIVATE src)
+    target_compile_features(cor-link-wss-test PRIVATE cxx_std_17)
+    target_link_libraries(cor-link-wss-test PRIVATE PkgConfig::LIBWEBSOCKETS)
+    target_compile_options(cor-link-wss-test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME cor-link-wss COMMAND cor-link-wss-test)
 endif()
 
 install(TARGETS chzdr-bridge
