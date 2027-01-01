@@ -196,6 +196,7 @@ void CorLinkSession::workerLoop()
             {
                 account.email = std::move(pending_.email);
                 account.nodeName = std::move(pending_.nodeName);
+                secureWipe(password);
                 password = std::move(pending_.password);
                 pending_ = {};
                 pendingCredentials_ = false;
