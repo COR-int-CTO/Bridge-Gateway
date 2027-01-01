@@ -1,6 +1,7 @@
 #include "terminal_ui.hpp"
 
 #include "device_identity.hpp"
+#include "control_ipc.hpp"
 #include "system_info.hpp"
 
 #include <ncursesw/curses.h>
@@ -278,6 +279,41 @@ void drawDiagnostics(const UiSnapshot& info)
     refresh();
 }
 
+void drawAccount()
+{
+    drawFrame("УЧЁТНАЯ ЗАПИСЬ COR-LINK");
+
+    attron(A_BOLD | COLOR_PAIR(kColorHeader));
+    addText(4, 3, "СВЯЗЬ С ФОНОВЫМ ДЕМОНОМ");
+    attroff(A_BOLD);
+
+    const auto ipc = queryControlStatus();
+    if (ipc.success)
+    {
+        attron(COLOR_PAIR(kColorGood) | A_BOLD);
+        addText(6, 4, "IPC: ДОСТУПЕН");
+        attroff(A_BOLD);
+        addText(8, 4, "Состояние демона: %s", ipc.status.c_str());
+    }
+    else
+    {
+        attron(COLOR_PAIR(kColorError) | A_BOLD);
+        addText(6, 4, "IPC: НЕТ СОЕДИНЕНИЯ");
+        attroff(A_BOLD);
+        addText(8, 4, "%s", ipc.error.c_str());
+        attron(COLOR_PAIR(kColorWarning));
+        addText(10, 4, "Запустите chzdr-bridge от того же пользователя, что и UI.");
+        attroff(COLOR_PAIR(kColorWarning));
+    }
+
+    attron(COLOR_PAIR(kColorHeader));
+    addText(13, 4, "Локальный канал: /tmp/chzdr-bridge.sock");
+    addText(14, 4, "Проверка доступа: UID клиента должен совпадать с UID демона.");
+    attroff(COLOR_PAIR(kColorHeader));
+    addText(17, 4, "Управление COR-Link авторизацией будет подключено к этому каналу.");
+    refresh();
+}
+
 void drawPlaceholder(const char* title)
 {
     drawFrame(title);
@@ -342,6 +378,10 @@ int runTerminalUi()
         if (screen == -1)
         {
             drawMenu(selected, info);
+        }
+        else if (screen == 0)
+        {
+            drawAccount();
         }
         else if (screen == 5)
         {
