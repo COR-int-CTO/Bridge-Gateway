@@ -13,6 +13,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
+#include <cwctype>
+#include <climits>
+#include <vector>
 #include <string>
 
 namespace chzdr
@@ -328,40 +331,66 @@ bool promptInput(const char* label, std::string& value, bool masked)
 {
     value.clear();
     value.reserve(1024);
+    std::vector<int> displayWidths;
     drawFrame("НАСТРОЙКА COR-LINK");
     addText(6, 4, "%s", label);
     addText(9, 4, "ENTER — подтвердить, ESC — отменить");
     move(7, 4);
+    curs_set(1);
     refresh();
 
     while (true)
     {
-        const int key = getch();
-        if (key == 27)
+        wint_t input = 0;
+        const int keyType = get_wch(&input);
+        if (keyType == ERR) continue;
+
+        if (keyType == OK && input == 27)
         {
             wipeSecret(value);
+            curs_set(0);
             return false;
         }
-        if (key == '\n' || key == '\r' || key == KEY_ENTER)
-            return true;
-        if (key == KEY_BACKSPACE || key == 127 || key == 8)
+        if (keyType == OK && (input == L'\n' || input == L'\r'))
         {
-            if (!value.empty())
+            curs_set(0);
+            return true;
+        }
+        if ((keyType == KEY_CODE_YES && input == KEY_BACKSPACE) ||
+            (keyType == OK && (input == 127 || input == 8)))
+        {
+            if (!value.empty() && !displayWidths.empty())
             {
-                value.back() = '\\0';
-                value.pop_back();
+                std::size_t start = value.size() - 1;
+                while (start > 0 &&
+                       (static_cast<unsigned char>(value[start]) & 0xc0U) == 0x80U)
+                    --start;
+                for (std::size_t i = start; i < value.size(); ++i) value[i] = 0;
+                value.resize(start);
+
                 int y = 7, x = 4;
                 getyx(stdscr, y, x);
-                if (x > 4) mvaddch(y, x - 1, ' ');
-                if (x > 4) move(y, x - 1);
+                const int width = displayWidths.back();
+                displayWidths.pop_back();
+                const int newX = std::max(4, x - width);
+                mvhline(y, newX, ' ', width);
+                move(y, newX);
             }
             continue;
         }
-        if (key >= 32 && key <= 126 && value.size() < 1024)
-        {
-            value.push_back(static_cast<char>(key));
-            addch(masked ? '*' : key);
-        }
+        if (keyType != OK || !std::iswprint(input)) continue;
+
+        char encoded[MB_LEN_MAX]{};
+        std::mbstate_t state{};
+        const std::size_t length = std::wcrtomb(encoded, static_cast<wchar_t>(input), &state);
+        if (length == static_cast<std::size_t>(-1) || value.size() + length > 1024)
+            continue;
+
+        value.append(encoded, length);
+        const int width = std::max(1, ::wcwidth(static_cast<wchar_t>(input)));
+        displayWidths.push_back(width);
+        if (masked) addch('*');
+        else addnwstr(reinterpret_cast<const wchar_t*>(&input), 1);
     }
 }
 
