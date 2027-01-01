@@ -36,7 +36,7 @@ int main()
     std::cout << "[CHZDR-BRIDGE] Запуск сетевого шлюза" << std::endl;
     std::cout << "[CHZDR-BRIDGE] Версия: " << kVersion << std::endl;
 
-    const auto identity = chzdr::readSocUuid();
+    const auto identity = chzdr::readDeviceIdentity();
     if (!identity.success)
     {
         std::cerr << "[CHZDR-BRIDGE] Ошибка аппаратной идентификации: "
