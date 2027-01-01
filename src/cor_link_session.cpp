@@ -149,9 +149,10 @@ void CorLinkSession::setStatus(const std::string& value)
 bool CorLinkSession::waitBackoff(std::chrono::seconds delay)
 {
     std::unique_lock<std::mutex> lock(mutex_);
-    return condition_.wait_for(lock, delay, [this] {
+    condition_.wait_for(lock, delay, [this] {
         return stopping_ || pendingCredentials_;
-    }) && stopping_;
+    });
+    return !stopping_;
 }
 
 void CorLinkSession::workerLoop()
