@@ -1,0 +1,339 @@
+#include "cor_link_session.hpp"
+
+#include "cor_link_protocol.hpp"
+
+#include <ctime>
+#include <utility>
+
+namespace chzdr
+{
+namespace
+{
+
+void secureWipe(std::string& value)
+{
+    volatile char* data = value.empty() ? nullptr : &value[0];
+    for (std::size_t i = 0; i < value.size(); ++i) data[i] = 0;
+    value.clear();
+}
+
+std::string utcNow()
+{
+    const std::time_t now = std::time(nullptr);
+    std::tm utc{};
+    if (gmtime_r(&now, &utc) == nullptr) return {};
+    char buffer[32]{};
+    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc) == 0)
+        return {};
+    return buffer;
+}
+
+} // namespace
+
+CorLinkSession::CorLinkSession(std::string deviceId, std::string dataDirectory)
+    : deviceId_(std::move(deviceId)),
+      dataDirectory_(std::move(dataDirectory)),
+      accountStore_(dataDirectory_),
+      tokenStore_(dataDirectory_)
+{
+}
+
+CorLinkSession::~CorLinkSession()
+{
+    stop();
+}
+
+bool CorLinkSession::start(std::string* error)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (started_)
+    {
+        if (error) *error = "Менеджер COR-Link уже запущен";
+        return false;
+    }
+    if (deviceId_.empty() || dataDirectory_.empty())
+    {
+        if (error) *error = "Не задан device_id или каталог данных COR-Link";
+        return false;
+    }
+    stopping_ = false;
+    started_ = true;
+    worker_ = std::thread(&CorLinkSession::workerLoop, this);
+    if (error) error->clear();
+    return true;
+}
+
+void CorLinkSession::stop()
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!started_) return;
+        stopping_ = true;
+        secureWipe(pending_.password);
+        pendingCredentials_ = false;
+    }
+    condition_.notify_all();
+    if (worker_.joinable()) worker_.join();
+    std::lock_guard<std::mutex> lock(mutex_);
+    started_ = false;
+}
+
+bool CorLinkSession::submitCredentials(ControlIpcAuthRequest& request, std::string& message)
+{
+    if (request.email.empty() || request.password.empty() || request.nodeName.empty() ||
+        request.email.size() > 1024 || request.password.size() > 1024 ||
+        request.nodeName.size() > 1024)
+    {
+        secureWipe(request.password);
+        message = "Для первичной авторизации нужны email, пароль и имя узла";
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!started_ || stopping_)
+    {
+        secureWipe(request.password);
+        message = "Менеджер COR-Link не запущен";
+        return false;
+    }
+    if (pendingCredentials_)
+    {
+        secureWipe(request.password);
+        message = "Предыдущий запрос авторизации ещё обрабатывается";
+        return false;
+    }
+
+    pending_.email = std::move(request.email);
+    pending_.password = std::move(request.password);
+    pending_.nodeName = std::move(request.nodeName);
+    pendingCredentials_ = true;
+    message = "Данные приняты; выполняется авторизация COR-Link";
+    condition_.notify_all();
+    return true;
+}
+
+std::string CorLinkSession::status() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return status_;
+}
+
+void CorLinkSession::setStatus(const std::string& value)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    status_ = value;
+}
+
+bool CorLinkSession::waitBackoff(std::chrono::seconds delay)
+{
+    std::unique_lock<std::mutex> lock(mutex_);
+    return condition_.wait_for(lock, delay, [this] {
+        return stopping_ || pendingCredentials_;
+    }) && stopping_;
+}
+
+void CorLinkSession::workerLoop()
+{
+    CorLinkAccount account;
+    std::string token;
+    const bool accountLoaded = accountStore_.load(account);
+    const bool tokenLoaded = tokenStore_.load(token);
+    if (!tokenLoaded) token.clear();
+
+    if (tokenLoaded && !accountLoaded)
+    {
+        secureWipe(token);
+        setStatus("Ошибка хранилища: токен есть, конфигурация учётной записи недоступна");
+    }
+    else if (tokenLoaded)
+    {
+        setStatus("Подключение COR-Link");
+    }
+    else
+    {
+        setStatus(accountLoaded ? "Требуется пароль для первичной авторизации" : "Не настроено");
+    }
+
+    std::string password;
+    bool initialAuth = token.empty();
+    unsigned int retrySeconds = 1;
+
+    while (true)
+    {
+        {
+            std::unique_lock<std::mutex> lock(mutex_);
+            if (token.empty())
+            {
+                condition_.wait(lock, [this] {
+                    return stopping_ || pendingCredentials_;
+                });
+            }
+            if (stopping_) break;
+
+            if (pendingCredentials_)
+            {
+                account.email = std::move(pending_.email);
+                account.nodeName = std::move(pending_.nodeName);
+                password = std::move(pending_.password);
+                pending_ = {};
+                pendingCredentials_ = false;
+                initialAuth = true;
+            }
+        }
+
+        if (account.email.empty() || account.nodeName.empty())
+        {
+            setStatus("Не настроено: введите данные учётной записи в UI");
+            continue;
+        }
+
+        setStatus("Подключение к COR-Link");
+        WssConfig config;
+        config.host = "dev.monitoring.cor-int.com";
+        config.port = 443;
+        config.path = buildLegacyWssPath(deviceId_);
+
+        bool authenticated = false;
+        bool authRejected = false;
+        bool tokenSaveFailed = false;
+        std::string authError;
+        WssClient* activeClient = nullptr;
+
+        WssCallbacks callbacks;
+        callbacks.onState = [&](WssState state, const std::string& detail) {
+            if (state == WssState::Connecting)
+                setStatus("Подключение к COR-Link");
+            else if (state == WssState::Connected)
+            {
+                setStatus("Авторизация COR-Link");
+                std::string authJson = initialAuth
+                    ? buildInitialAuthJson(deviceId_, account.email, password, account.nodeName)
+                    : buildTokenAuthJson(account.email, token, "", account.nodeName);
+                if (activeClient == nullptr || !activeClient->sendText(authJson))
+                {
+                    authError = "Не удалось поставить сообщение авторизации в очередь WSS";
+                    authRejected = true;
+                    if (activeClient) activeClient->stop();
+                }
+                secureWipe(authJson);
+            }
+            else if (state == WssState::Error)
+                setStatus("Нет связи с COR-Link: " + detail);
+            else if (state == WssState::Disconnected && !detail.empty())
+                setStatus("Переподключение: " + detail);
+        };
+
+        callbacks.onMessage = [&](const std::string& message) {
+            const CorLinkAuthResponse response = parseCorLinkAuthResponse(message);
+            if (!response.valid) return;
+
+            if (!response.authenticated)
+            {
+                authRejected = true;
+                authError = response.errorCode.empty()
+                    ? "COR-Link отклонил авторизацию"
+                    : "COR-Link отклонил авторизацию: " + response.errorCode;
+                if (!initialAuth)
+                {
+                    std::string ignored;
+                    (void)tokenStore_.remove(&ignored);
+                    secureWipe(token);
+                }
+                secureWipe(password);
+                setStatus("Ошибка авторизации: требуется проверка учётных данных");
+                if (activeClient) activeClient->stop();
+                return;
+            }
+
+            if (initialAuth)
+            {
+                if (response.deviceToken.empty())
+                {
+                    tokenSaveFailed = true;
+                    authRejected = true;
+                    authError = "COR-Link подтвердил вход, но не выдал device token";
+                    setStatus(authError);
+                    if (activeClient) activeClient->stop();
+                    return;
+                }
+
+                std::string storeError;
+                if (!accountStore_.save(account, &storeError) ||
+                    !tokenStore_.save(response.deviceToken, &storeError))
+                {
+                    tokenSaveFailed = true;
+                    authRejected = true;
+                    authError = "Не удалось надёжно сохранить данные COR-Link: " + storeError;
+                    setStatus(authError);
+                    if (activeClient) activeClient->stop();
+                    return;
+                }
+
+                token = response.deviceToken;
+                secureWipe(password);
+                initialAuth = false;
+            }
+            else if (!response.deviceToken.empty() && response.deviceToken != token)
+            {
+                std::string storeError;
+                if (!tokenStore_.save(response.deviceToken, &storeError))
+                {
+                    tokenSaveFailed = true;
+                    authRejected = true;
+                    authError = "Не удалось сохранить обновлённый device token: " + storeError;
+                    setStatus(authError);
+                    if (activeClient) activeClient->stop();
+                    return;
+                }
+                token = response.deviceToken;
+            }
+
+            authenticated = true;
+            setStatus("Подключено к COR-Link");
+            const std::string timestamp = utcNow();
+            if (!timestamp.empty() && activeClient != nullptr)
+            {
+                const std::string online = buildDeviceOnlineJson(timestamp);
+                (void)activeClient->sendText(online);
+            }
+        };
+
+        WssClient client(std::move(config), std::move(callbacks));
+        activeClient = &client;
+        (void)client.run();
+        activeClient = nullptr;
+
+        if (authRejected)
+        {
+            if (tokenSaveFailed && initialAuth && !password.empty())
+            {
+                setStatus(authError + "; повторная попытка");
+            }
+            else
+            {
+                secureWipe(password);
+                if (token.empty())
+                    setStatus(authError.empty() ? "Ошибка авторизации: требуется пароль" : authError);
+            }
+        }
+        else if (authenticated)
+        {
+            retrySeconds = 1;
+            secureWipe(password);
+            setStatus("Подключено к COR-Link; ожидание переподключения");
+        }
+        else
+        {
+            setStatus("Нет связи с COR-Link; повторное подключение");
+        }
+
+        if (!waitBackoff(std::chrono::seconds(retrySeconds))) break;
+        retrySeconds = std::min(retrySeconds * 2U, 60U);
+    }
+
+    secureWipe(password);
+    secureWipe(token);
+    setStatus("Менеджер COR-Link остановлен");
+}
+
+} // namespace chzdr
