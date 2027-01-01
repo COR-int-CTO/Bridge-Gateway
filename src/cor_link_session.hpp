@@ -41,6 +41,8 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable condition_;
     std::thread worker_;
+    std::mutex activeMutex_;
+    WssClient* activeClient_ = nullptr;
     bool started_ = false;
     bool stopping_ = false;
     bool pendingCredentials_ = false;
