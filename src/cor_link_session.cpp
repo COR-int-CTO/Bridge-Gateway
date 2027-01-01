@@ -353,6 +353,7 @@ void CorLinkSession::workerLoop()
             else
             {
                 secureWipe(password);
+                if (initialAuth && !token.empty()) initialAuth = false;
                 if (token.empty())
                     setStatus(authError.empty() ? "Ошибка авторизации: требуется пароль" : authError);
             }
