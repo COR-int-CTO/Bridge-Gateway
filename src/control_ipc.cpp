@@ -196,8 +196,16 @@ ControlIpcResult submitControlAuth(ControlIpcAuthRequest& request, const std::st
     }
 
     std::string passwordHex = encodeHex(request.password);
-    std::string wire = "AUTH|" + encodeHex(request.email) + "|" +
-                       passwordHex + "|" + encodeHex(request.nodeName) + "\n";
+    std::string wire;
+    wire.reserve(8 + request.email.size() * 2 + passwordHex.size() +
+                 request.nodeName.size() * 2);
+    wire += "AUTH|";
+    wire += encodeHex(request.email);
+    wire += '|';
+    wire += passwordHex;
+    wire += '|';
+    wire += encodeHex(request.nodeName);
+    wire += '\n';
     secureWipe(passwordHex);
     secureWipe(request.password);
 
