@@ -26,11 +26,8 @@ WssClient::WssClient(WssConfig config, WssCallbacks callbacks)
 WssClient::~WssClient()
 {
     stop();
-    if (context_ != nullptr)
-    {
-        lws_context_destroy(context_);
-        context_ = nullptr;
-    }
+    lws_context* context = context_.exchange(nullptr);
+    if (context != nullptr) lws_context_destroy(context);
 }
 
 bool WssClient::validateConfig(const WssConfig& config, std::string* error)
@@ -106,9 +103,9 @@ bool WssClient::sendText(const std::string& message)
         std::lock_guard<std::mutex> lock(mutex_);
         outgoing_.push_back(message);
     }
-    if (context_ != nullptr)
+    if (lws_context* context = context_.load())
     {
-        lws_cancel_service(context_);
+        lws_cancel_service(context);
     }
     return true;
 }
@@ -146,15 +143,16 @@ bool WssClient::run()
         contextInfo.client_ssl_ca_filepath = config_.caFile.c_str();
     }
 
-    context_ = lws_create_context(&contextInfo);
-    if (context_ == nullptr)
+    lws_context* context = lws_create_context(&contextInfo);
+    context_.store(context);
+    if (context == nullptr)
     {
         setError("Не удалось создать WSS-контекст libwebsockets");
         return false;
     }
 
     lws_client_connect_info connectInfo{};
-    connectInfo.context = context_;
+    connectInfo.context = context;
     connectInfo.address = config_.host.c_str();
     connectInfo.port = config_.port;
     connectInfo.path = config_.path.c_str();
@@ -166,14 +164,14 @@ bool WssClient::run()
     if (lws_client_connect_via_info(&connectInfo) == nullptr)
     {
         setError("Не удалось инициировать WSS-соединение");
-        lws_context_destroy(context_);
-        context_ = nullptr;
+        context_.store(nullptr);
+        lws_context_destroy(context);
         return false;
     }
 
     while (!stopping_.load())
     {
-        const int result = lws_service(context_, 1000);
+        const int result = lws_service(context, 1000);
         if (result < 0)
         {
             setError("Ошибка цикла обслуживания libwebsockets");
@@ -190,8 +188,8 @@ bool WssClient::run()
     {
         setState(WssState::Disconnected);
     }
-    lws_context_destroy(context_);
-    context_ = nullptr;
+    context_.store(nullptr);
+    lws_context_destroy(context);
     return state_.load() != WssState::Error;
 }
 
