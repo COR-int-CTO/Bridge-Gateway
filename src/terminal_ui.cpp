@@ -308,10 +308,100 @@ void drawAccount()
 
     attron(COLOR_PAIR(kColorHeader));
     addText(13, 4, "Локальный канал: /tmp/chzdr-bridge.sock");
-    addText(14, 4, "Проверка доступа: UID клиента должен совпадать с UID демона.");
+    addText(14, 4, "Права доступа: UID клиента должен совпадать с UID демона.");
     attroff(COLOR_PAIR(kColorHeader));
-    addText(17, 4, "Управление COR-Link авторизацией будет подключено к этому каналу.");
+    attron(A_BOLD);
+    addText(17, 4, "A — настроить COR-Link / выполнить авторизацию");
+    attroff(A_BOLD);
+    addText(19, 4, "Пароль вводится скрыто и не записывается на диск.");
     refresh();
+}
+
+void wipeSecret(std::string& value)
+{
+    volatile char* data = value.empty() ? nullptr : &value[0];
+    for (std::size_t i = 0; i < value.size(); ++i) data[i] = 0;
+    value.clear();
+}
+
+bool promptInput(const char* label, std::string& value, bool masked)
+{
+    value.clear();
+    drawFrame("НАСТРОЙКА COR-LINK");
+    addText(6, 4, "%s", label);
+    addText(9, 4, "ENTER — подтвердить, ESC — отменить");
+    move(7, 4);
+    refresh();
+
+    while (true)
+    {
+        const int key = getch();
+        if (key == 27)
+        {
+            wipeSecret(value);
+            return false;
+        }
+        if (key == '\n' || key == '\r' || key == KEY_ENTER)
+            return true;
+        if (key == KEY_BACKSPACE || key == 127 || key == 8)
+        {
+            if (!value.empty())
+            {
+                value.pop_back();
+                int y = 7, x = 4;
+                getyx(stdscr, y, x);
+                if (x > 4) mvaddch(y, x - 1, ' ');
+                if (x > 4) move(y, x - 1);
+            }
+            continue;
+        }
+        if (key >= 32 && key <= 126 && value.size() < 1024)
+        {
+            value.push_back(static_cast<char>(key));
+            addch(masked ? '*' : key);
+        }
+    }
+}
+
+void runAccountForm()
+{
+    chzdr::ControlIpcAuthRequest request;
+    std::string message;
+    if (!promptInput("Email COR-Link:", request.email, false)) return;
+    if (!promptInput("Пароль COR-Link:", request.password, true))
+    {
+        wipeSecret(request.password);
+        return;
+    }
+    if (!promptInput("Имя узла:", request.nodeName, false))
+    {
+        wipeSecret(request.password);
+        return;
+    }
+
+    const auto result = chzdr::submitControlAuth(request);
+    wipeSecret(request.password);
+    wipeSecret(request.email);
+    wipeSecret(request.nodeName);
+
+    drawFrame("РЕЗУЛЬТАТ АВТОРИЗАЦИИ");
+    if (result.success)
+    {
+        attron(COLOR_PAIR(kColorGood) | A_BOLD);
+        addText(7, 4, "Запрос передан демону.");
+        attroff(A_BOLD);
+        addText(9, 4, "%s", result.status.c_str());
+    }
+    else
+    {
+        attron(COLOR_PAIR(kColorError) | A_BOLD);
+        addText(7, 4, "Не удалось передать данные авторизации.");
+        attroff(A_BOLD);
+        addText(9, 4, "%s", result.error.c_str());
+    }
+    addText(13, 4, "Нажмите любую клавишу для возврата.");
+    refresh();
+    (void)getch();
 }
 
 void drawPlaceholder(const char* title)
@@ -397,6 +487,11 @@ int runTerminalUi()
         }
 
         const int key = getch();
+        if (screen == 0 && (key == 'a' || key == 'A'))
+        {
+            runAccountForm();
+            continue;
+        }
         switch (key)
         {
         case KEY_UP:
