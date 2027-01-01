@@ -301,6 +301,8 @@ void CorLinkSession::workerLoop()
                         {
                             std::string ignored;
                             (void)tokenStore_.remove(&ignored);
+                            secureWipe(token);
+                            haveSavedAccount = false;
                             storeError += "; не удалось восстановить прежнюю учётную запись: " +
                                           restoreError;
                         }
