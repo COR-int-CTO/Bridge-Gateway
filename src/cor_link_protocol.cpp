@@ -259,10 +259,44 @@ std::string buildLegacyAuthJson(
     const std::string& password,
     const std::string& nodeName)
 {
-    return "{\"email\":\"" + escapeJson(email) +
-           "\",\"token\":\"" + escapeJson(token) +
-           "\",\"password\":\"" + escapeJson(password) +
-           "\",\"node_name\":\"" + escapeJson(nodeName) + "\"}";
+    std::string json;
+    json.reserve(email.size() + token.size() + password.size() + nodeName.size() + 64);
+    const auto appendEscaped = [&json](const std::string& value) {
+        static constexpr char hex[] = "0123456789abcdef";
+        for (const unsigned char ch : value)
+        {
+            switch (ch)
+            {
+            case '"': json += "\\\""; break;
+            case '\\': json += "\\\\"; break;
+            case '\b': json += "\\b"; break;
+            case '\f': json += "\\f"; break;
+            case '\n': json += "\\n"; break;
+            case '\r': json += "\\r"; break;
+            case '\t': json += "\\t"; break;
+            default:
+                if (ch < 0x20)
+                {
+                    json += "\\u00";
+                    json.push_back(hex[ch >> 4]);
+                    json.push_back(hex[ch & 0x0f]);
+                }
+                else json.push_back(static_cast<char>(ch));
+                break;
+            }
+        }
+    };
+
+    json += "{\"email\":\"";
+    appendEscaped(email);
+    json += "\",\"token\":\"";
+    appendEscaped(token);
+    json += "\",\"password\":\"";
+    appendEscaped(password);
+    json += "\",\"node_name\":\"";
+    appendEscaped(nodeName);
+    json += "\"}";
+    return json;
 }
 
 std::string buildInitialAuthJson(
