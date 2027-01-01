@@ -133,6 +133,7 @@ bool WssClient::run()
 
     stopping_.store(false);
     connected_.store(false);
+    connectionClosed_.store(false);
     setState(WssState::Connecting);
 
     lws_context_creation_info contextInfo{};
@@ -178,7 +179,7 @@ bool WssClient::run()
             setError("Ошибка цикла обслуживания libwebsockets");
             break;
         }
-        if (state_.load() == WssState::Error)
+        if (state_.load() == WssState::Error || connectionClosed_.load())
         {
             break;
         }
@@ -289,6 +290,7 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
         connected_.store(false);
         if (!stopping_.load() && state_.load() != WssState::Error)
         {
+            connectionClosed_.store(true);
             setState(WssState::Disconnected, "WSS-соединение закрыто сервером");
         }
         break;

@@ -253,25 +253,41 @@ bool findJsonInteger(
 
 } // namespace
 
+std::string buildLegacyAuthJson(
+    const std::string& email,
+    const std::string& token,
+    const std::string& password,
+    const std::string& nodeName)
+{
+    return "{\"email\":\"" + escapeJson(email) +
+           "\",\"token\":\"" + escapeJson(token) +
+           "\",\"password\":\"" + escapeJson(password) +
+           "\",\"node_name\":\"" + escapeJson(nodeName) + "\"}";
+}
+
 std::string buildInitialAuthJson(
     const std::string& deviceId,
     const std::string& email,
     const std::string& password,
     const std::string& nodeName)
 {
-    return "{\"device_id\":\"" + escapeJson(deviceId) +
-           "\",\"email\":\"" + escapeJson(email) +
-           "\",\"password\":\"" + escapeJson(password) +
-           "\",\"token\":\"\",\"node_name\":\"" +
-           escapeJson(nodeName) + "\"}";
+    (void)deviceId; // Идентификатор уже находится в session_id URL.
+    return buildLegacyAuthJson(email, "", password, nodeName);
+}
+
+std::string buildLegacyWssPath(const std::string& deviceId)
+{
+    // Аппаратный идентификатор CHZDR — hex, поэтому URL-кодирование не требуется.
+    return "/dev-modbus/devices?session_id=" + deviceId;
 }
 
 std::string buildTokenAuthJson(
-    const std::string& deviceId,
-    const std::string& deviceToken)
+    const std::string& email,
+    const std::string& deviceToken,
+    const std::string& password,
+    const std::string& nodeName)
 {
-    return "{\"device_id\":\"" + escapeJson(deviceId) +
-           "\",\"token\":\"" + escapeJson(deviceToken) + "\"}";
+    return buildLegacyAuthJson(email, deviceToken, password, nodeName);
 }
 
 CorLinkAuthResponse parseCorLinkAuthResponse(const std::string& json)

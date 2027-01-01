@@ -17,19 +17,30 @@ struct CorLinkAuthResponse
     std::int64_t tokenExpires = 0;
 };
 
-// Формирует первое сообщение legacy-авторизации COR-Link.
-// Пароль используется только для первичной привязки и не сохраняется этой функцией.
+// Формирует JSON авторизации в точности по контракту legacy ESP32 COR-Bridge.
+// deviceId передаётся в URL как session_id и намеренно отсутствует в JSON.
+std::string buildLegacyAuthJson(
+    const std::string& email,
+    const std::string& token,
+    const std::string& password,
+    const std::string& nodeName);
+
+// Совместимый псевдоним для первичной привязки: token передаётся пустым.
 std::string buildInitialAuthJson(
     const std::string& deviceId,
     const std::string& email,
     const std::string& password,
     const std::string& nodeName);
 
-// Формирует сообщение повторной авторизации по device token.
-// Пароль и email в этом сообщении отсутствуют.
+// Формирует URL-путь legacy COR-Link; device_id передаётся только в session_id.
+std::string buildLegacyWssPath(const std::string& deviceId);
+
+// Формирует legacy JSON для повторного подключения.
 std::string buildTokenAuthJson(
-    const std::string& deviceId,
-    const std::string& deviceToken);
+    const std::string& email,
+    const std::string& deviceToken,
+    const std::string& password,
+    const std::string& nodeName);
 
 // Разбирает auth response. Успехом считается только cloud_status=authenticated.
 CorLinkAuthResponse parseCorLinkAuthResponse(const std::string& json);

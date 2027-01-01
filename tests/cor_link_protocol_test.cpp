@@ -35,14 +35,22 @@ int main()
     require(initial.find("\"token\":\"\"") != std::string::npos,
             "первичная авторизация должна передавать пустой token");
 
+    require(initial.find("\"device_id\"") == std::string::npos,
+            "device_id не должен дублироваться в JSON");
+    require(chzdr::buildLegacyWssPath("4771d81d18d954bd") ==
+                "/dev-modbus/devices?session_id=4771d81d18d954bd",
+            "device_id должен передаваться в URL как session_id");
+
     const std::string reconnect = chzdr::buildTokenAuthJson(
-        "4771d81d18d954bd", "opaque-device-token");
+        "operator@example.com", "opaque-device-token", "ram-only-password", "Шлюз CP2B");
     require(reconnect.find("\"token\":\"opaque-device-token\"") != std::string::npos,
-            "повторная авторизация должна содержать device token");
-    require(reconnect.find("password") == std::string::npos,
-            "повторная авторизация не должна содержать пароль");
-    require(reconnect.find("email") == std::string::npos,
-            "повторная авторизация не должна содержать email");
+            "legacy повторная авторизация должна содержать device token");
+    require(reconnect.find("\"email\":\"operator@example.com\"") != std::string::npos,
+            "legacy JSON должен содержать email");
+    require(reconnect.find("\"password\":\"ram-only-password\"") != std::string::npos,
+            "legacy JSON должен содержать пароль из RAM");
+    require(reconnect.find("\"node_name\":\"Шлюз CP2B\"") != std::string::npos,
+            "legacy JSON должен содержать node_name");
 
     const auto success = chzdr::parseCorLinkAuthResponse(
         "{\"command_type\":\"auth_response\","

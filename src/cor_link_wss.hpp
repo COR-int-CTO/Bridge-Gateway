@@ -69,6 +69,7 @@ private:
     lws_context* context_ = nullptr;
     std::atomic<bool> stopping_{false};
     std::atomic<bool> connected_{false};
+    std::atomic<bool> connectionClosed_{false};
     std::atomic<WssState> state_{WssState::Disconnected};
     mutable std::mutex mutex_;
     std::vector<std::string> outgoing_;
