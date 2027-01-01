@@ -36,6 +36,9 @@ int main()
     require(socketInfo.st_uid == geteuid(), "владельцем сокета должен быть UID демона");
     require((socketInfo.st_mode & 0777) == 0600, "права сокета должны быть 0600");
 
+    chzdr::ControlIpcServer duplicate(socketPath, [] { return "не должен запуститься"; });
+    require(!duplicate.start(&error), "второй демон не должен перехватывать активный сокет");
+
     const auto result = chzdr::queryControlStatus(socketPath);
     require(result.success, "IPC-клиент должен получать ответ");
     require(result.status == "готов", "IPC должен передавать состояние демона");
