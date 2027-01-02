@@ -210,6 +210,7 @@ void CorLinkSession::workerLoop()
     std::string password;
     bool initialAuth = token.empty();
     unsigned int retrySeconds = 1;
+    bool pendingRemoteAccountSettings = false;
 
     while (true)
     {
@@ -372,12 +373,54 @@ void CorLinkSession::workerLoop()
                 }
             }
 
+            // Удалённая смена учётной записи выполняется через тот же рабочий поток,
+            // что и обычная авторизация. ACK отправляется только после успешной проверки
+            // новых реквизитов и сохранения account/token.
+            if (authenticated && incoming.validJson && incoming.commandType == "set_settings" &&
+                incoming.accountSettings.valid && activeClient != nullptr)
+            {
+                bool queued = false;
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    if (!pendingCredentials_ && !stopping_)
+                    {
+                        pending_.email = incoming.accountSettings.login;
+                        pending_.nodeName = incoming.accountSettings.nodeName.empty()
+                            ? account.nodeName : incoming.accountSettings.nodeName;
+                        pending_.password = incoming.accountSettings.password;
+                        pendingCredentials_ = true;
+                        pendingRemoteAccountSettings = true;
+                        queued = true;
+                    }
+                }
+                if (queued)
+                {
+                    std::clog << "[COR-Link][НАСТРОЙКИ] получена команда смены учётной записи; выполняется проверка новых реквизитов" << std::endl;
+                    condition_.notify_all();
+                    activeClient->stop();
+                }
+                else
+                {
+                    const std::string error = buildSettingsErrorJson(
+                        "Предыдущий запрос изменения учётной записи ещё обрабатывается");
+                    (void)activeClient->sendText(error);
+                }
+            }
+
             CorLinkAuthResponse response = parseCorLinkAuthResponse(message);
             AuthResponseWiper responseWiper{response};
             if (!response.valid) return;
 
             if (!response.authenticated)
             {
+                if (pendingRemoteAccountSettings && activeClient != nullptr)
+                {
+                    (void)activeClient->sendText(buildSettingsErrorJson(
+                        response.errorCode.empty()
+                            ? "COR-Link отклонил новые реквизиты учётной записи"
+                            : "COR-Link отклонил новые реквизиты: " + response.errorCode));
+                    pendingRemoteAccountSettings = false;
+                }
                 authRejected = true;
                 authError = response.errorCode.empty()
                     ? "COR-Link отклонил авторизацию"
@@ -483,6 +526,15 @@ void CorLinkSession::workerLoop()
             }
 
             authenticated = true;
+            if (pendingRemoteAccountSettings && activeClient != nullptr)
+            {
+                const std::string ack = buildSetSettingsAckJson("account");
+                if (!activeClient->sendText(ack))
+                    std::clog << "[COR-Link][ОШИБКА] новые реквизиты сохранены, но ACK не поставлен в очередь WSS" << std::endl;
+                else
+                    std::clog << "[COR-Link][НАСТРОЙКИ] новая учётная запись успешно сохранена" << std::endl;
+                pendingRemoteAccountSettings = false;
+            }
             setStatus("Подключено к COR-Link");
             const std::string timestamp = utcNow();
             if (!timestamp.empty() && activeClient != nullptr)

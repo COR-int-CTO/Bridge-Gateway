@@ -50,6 +50,16 @@ int main()
         R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз","login":"operator@example.com"}}})");
     require(incompleteAccount.validJson && !incompleteAccount.accountSettings.valid,
             "неполная команда смены учётной записи должна отклоняться");
+    const auto credentialsOnly=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"set_settings","settings":{"account":{"login":"new@example.com","password":"new-secret"}}})");
+    require(credentialsOnly.validJson && credentialsOnly.accountSettings.valid &&
+            credentialsOnly.accountSettings.nodeName.empty(),
+            "смена логина и пароля без node_name должна сохранять текущее имя узла");
+    const auto rootNodeName=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"set_settings","settings":{"node_name":"Новое имя"}})");
+    require(rootNodeName.validJson && rootNodeName.accountSettings.nodeNameOnly &&
+            rootNodeName.accountSettings.nodeName=="Новое имя",
+            "node_name на уровне settings должен распознаваться");
     const auto duplicatePassword=chzdr::dispatchCorLinkIncomingMessage(
         R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз","login":"operator@example.com","password":"one","password":"two"}}})");
     require(!duplicatePassword.validJson,

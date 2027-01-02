@@ -58,9 +58,9 @@ public:
     }
     bool accountSettingsValid() const
     {
-        return loginCount_ == 1U && nodeNameCount_ == 1U && passwordCount_ == 1U &&
-            !result_.accountSettings.login.empty() && !result_.accountSettings.nodeName.empty() &&
-            !result_.accountSettings.password.empty() && result_.accountSettings.login.size() <= 1024U &&
+        return loginCount_ == 1U && nodeNameCount_ <= 1U && passwordCount_ == 1U &&
+            !result_.accountSettings.login.empty() && !result_.accountSettings.password.empty() &&
+            result_.accountSettings.login.size() <= 1024U &&
             result_.accountSettings.nodeName.size() <= 1024U && result_.accountSettings.password.size() <= 1024U;
     }
     bool nodeNameUpdateValid() const
@@ -213,7 +213,7 @@ private:
             std::string s;
             if (!string(s)) return false;
             if (path == "settings.account.login") { if (++loginCount_ != 1U) return fail("повторяется поле login учётной записи"); result_.accountSettings.login = s; }
-            else if (path == "settings.account.node_name") { if (++nodeNameCount_ != 1U) return fail("повторяется поле node_name учётной записи"); result_.accountSettings.nodeName = s; }
+            else if (path == "settings.account.node_name" || path == "settings.node_name") { if (++nodeNameCount_ != 1U) return fail("повторяется поле node_name учётной записи"); result_.accountSettings.nodeName = s; }
             else if (path == "settings.account.password") { if (++passwordCount_ != 1U) return fail("повторяется поле password учётной записи"); result_.accountSettings.password = s; }
             if (allowLog && !секретноеПоле(key) && безопасноеЗначение(s)) {
                 if (rootCommandType) result_.commandType=s;
