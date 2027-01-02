@@ -325,6 +325,16 @@ std::string buildTokenAuthJson(
     return buildLegacyAuthJson(email, deviceToken, password, nodeName);
 }
 
+std::string buildAccountSettingsResponseJson(const std::string& login, const std::string& nodeName)
+{
+    std::string json = "{\\"command_type\\":\\"settings_response\\",\\"category\\":\\"account\\",\\"data\\":{\\"account_login\\":\\"";
+    json += escapeJson(login);
+    json += "\\",\\"node_name\\":\\"";
+    json += escapeJson(nodeName);
+    json += "\\"}}";
+    return json;
+}
+
 std::string buildDeviceOnlineJson(const std::string& utcTimestamp)
 {
     return "{\"command_type\":\"device_online\",\"time\":\"" +
