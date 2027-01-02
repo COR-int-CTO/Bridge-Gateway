@@ -254,6 +254,17 @@ CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
     if (!parser.parse()) return result;
     result.validJson=true;
     result.knownCommand=известнаяКоманда(result.commandType);
+    if (result.commandType == "get_settings")
+    {
+        for (const auto& item : result.commands)
+        {
+            if (item.first == "settings_requested" && item.second == "account")
+            {
+                result.requestsAccountSettings = true;
+                break;
+            }
+        }
+    }
     return result;
 }
 } // namespace chzdr
