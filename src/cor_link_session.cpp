@@ -95,12 +95,12 @@ void CorLinkSession::stop()
 
 bool CorLinkSession::submitCredentials(ControlIpcAuthRequest& request, std::string& message)
 {
-    if (request.email.empty() || request.password.empty() || request.nodeName.empty() ||
+    if (request.email.empty() || request.nodeName.empty() ||
         request.email.size() > 1024 || request.password.size() > 1024 ||
         request.nodeName.size() > 1024)
     {
         secureWipe(request.password);
-        message = "Для первичной авторизации нужны email, пароль и имя узла";
+        message = "Email и имя узла обязательны; пароль нужен только при первичной авторизации";
         return false;
     }
 
@@ -110,6 +110,11 @@ bool CorLinkSession::submitCredentials(ControlIpcAuthRequest& request, std::stri
         {
             secureWipe(request.password);
             message = "Менеджер COR-Link не запущен";
+            return false;
+        }
+        if (request.password.empty() && !tokenAvailable_)
+        {
+            message = "Для первичной авторизации необходимо ввести пароль";
             return false;
         }
         if (pendingCredentials_)
@@ -140,6 +145,17 @@ std::string CorLinkSession::status() const
     return status_;
 }
 
+ControlIpcAccountSnapshot CorLinkSession::accountSnapshot() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    ControlIpcAccountSnapshot snapshot;
+    snapshot.status = status_;
+    snapshot.email = accountSnapshot_.email;
+    snapshot.nodeName = accountSnapshot_.nodeName;
+    snapshot.configured = accountConfigured_;
+    return snapshot;
+}
+
 void CorLinkSession::setStatus(const std::string& value)
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -164,6 +180,12 @@ void CorLinkSession::workerLoop()
     CorLinkAccount savedAccount = account;
     bool haveSavedAccount = accountLoaded && tokenLoaded;
     if (!tokenLoaded) token.clear();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        accountSnapshot_ = account;
+        accountConfigured_ = accountLoaded;
+        tokenAvailable_ = tokenLoaded;
+    }
 
     if (tokenLoaded && !accountLoaded)
     {
@@ -208,7 +230,9 @@ void CorLinkSession::workerLoop()
                 password = std::move(pending_.password);
                 pending_ = {};
                 pendingCredentials_ = false;
-                initialAuth = true;
+                initialAuth = password.empty() ? token.empty() : true;
+                accountSnapshot_ = account;
+                accountConfigured_ = true;
             }
         }
 
@@ -319,6 +343,12 @@ void CorLinkSession::workerLoop()
                 token = response.deviceToken;
                 savedAccount = account;
                 haveSavedAccount = true;
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    accountSnapshot_ = account;
+                    accountConfigured_ = true;
+                    tokenAvailable_ = true;
+                }
                 secureWipe(password);
                 initialAuth = false;
             }
@@ -335,6 +365,26 @@ void CorLinkSession::workerLoop()
                     return;
                 }
                 token = response.deviceToken;
+            }
+
+            if (!initialAuth)
+            {
+                std::string accountError;
+                if (!accountStore_.save(account, &accountError))
+                {
+                    tokenSaveFailed = true;
+                    authRejected = true;
+                    authError = "Не удалось сохранить учётную запись COR-Link: " + accountError;
+                    setStatus(authError);
+                    if (activeClient) activeClient->stop();
+                    return;
+                }
+                savedAccount = account;
+                haveSavedAccount = true;
+                std::lock_guard<std::mutex> lock(mutex_);
+                accountSnapshot_ = account;
+                accountConfigured_ = true;
+                tokenAvailable_ = true;
             }
 
             authenticated = true;
@@ -378,11 +428,15 @@ void CorLinkSession::workerLoop()
             else
             {
                 secureWipe(password);
-                if (initialAuth && !token.empty())
+                if (!token.empty() && haveSavedAccount)
                 {
-                    if (haveSavedAccount) account = savedAccount;
-                    initialAuth = false;
+                    account = savedAccount;
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    accountSnapshot_ = savedAccount;
+                    accountConfigured_ = true;
+                    tokenAvailable_ = true;
                 }
+                if (initialAuth && !token.empty()) initialAuth = false;
                 if (token.empty())
                     setStatus(authError.empty() ? "Ошибка авторизации: требуется пароль" : authError);
             }
