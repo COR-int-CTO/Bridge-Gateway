@@ -4,7 +4,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBWEBSOCKETS REQUIRED IMPORTED_TARGET libwebsockets)
 
 add_executable(chzdr-bridge
-    src/main.cpp src/device_identity.cpp src/cor_link_protocol.cpp
+    src/main.cpp src/device_identity.cpp src/cor_link_protocol.cpp src/cor_link_message_dispatcher.cpp
     src/cor_link_wss.cpp src/cor_link_token_store.cpp src/cor_link_account_store.cpp
     src/cor_link_session.cpp src/control_ipc.cpp)
 target_compile_features(chzdr-bridge PRIVATE cxx_std_17)
@@ -46,12 +46,22 @@ if(CHZDR_BUILD_TESTS)
     set_target_properties(system-info-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
     target_compile_options(system-info-test PRIVATE -Wall -Wextra -Wpedantic)
 
-    add_executable(cor-link-protocol-test tests/cor_link_protocol_test.cpp src/cor_link_protocol.cpp)
+    add_executable(cor-link-protocol-test tests/cor_link_protocol_test.cpp src/cor_link_protocol.cpp src/cor_link_message_dispatcher.cpp)
     target_include_directories(cor-link-protocol-test PRIVATE src)
     target_compile_features(cor-link-protocol-test PRIVATE cxx_std_17)
     set_target_properties(cor-link-protocol-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
     target_compile_options(cor-link-protocol-test PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME cor-link-protocol COMMAND cor-link-protocol-test)
+
+
+    add_executable(cor-link-message-dispatcher-test
+        tests/cor_link_message_dispatcher_test.cpp
+        src/cor_link_message_dispatcher.cpp)
+    target_include_directories(cor-link-message-dispatcher-test PRIVATE src)
+    target_compile_features(cor-link-message-dispatcher-test PRIVATE cxx_std_17)
+    set_target_properties(cor-link-message-dispatcher-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_compile_options(cor-link-message-dispatcher-test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME cor-link-message-dispatcher COMMAND cor-link-message-dispatcher-test)
 
     add_executable(cor-link-wss-test tests/cor_link_wss_test.cpp src/cor_link_wss.cpp)
     target_include_directories(cor-link-wss-test PRIVATE src)

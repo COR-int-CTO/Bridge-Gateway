@@ -5,15 +5,10 @@
 #include <utility>
 #include <vector>
 
+#include "cor_link_message_dispatcher.hpp"
+
 namespace chzdr
 {
-
-struct CorLinkIncomingMessage
-{
-    bool validJson = false;
-    std::string commandType;
-    std::vector<std::pair<std::string, std::string>> commands;
-};
 
 struct CorLinkAuthResponse
 {
@@ -51,7 +46,7 @@ std::string buildTokenAuthJson(
     const std::string& password,
     const std::string& nodeName);
 
-// Извлекает тип сообщения, команды и субкоманды для безопасного журналирования.
+// Совместимый интерфейс общего диспетчера входящих сообщений.
 CorLinkIncomingMessage parseCorLinkIncomingMessage(const std::string& json);
 
 // Разбирает auth response. Успехом считается только cloud_status=authenticated.

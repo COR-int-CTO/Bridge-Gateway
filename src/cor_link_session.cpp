@@ -280,23 +280,27 @@ void CorLinkSession::workerLoop()
         };
 
         callbacks.onMessage = [&](const std::string& message) {
-            const CorLinkIncomingMessage incoming = parseCorLinkIncomingMessage(message);
+            const CorLinkIncomingMessage incoming = dispatchCorLinkIncomingMessage(message);
             if (incoming.validJson)
             {
                 const std::string type = incoming.commandType.empty()
                     ? "не указан" : incoming.commandType;
-                std::clog << "[COR-Link][ВХОД] тип сообщения: " << type << std::endl;
+                if (incoming.knownCommand)
+                    std::clog << "[COR-Link][ВХОД] тип сообщения: " << type << std::endl;
+                else
+                    std::clog << "[COR-Link][НЕИЗВЕСТНАЯ КОМАНДА] тип сообщения: "
+                              << type << std::endl;
                 for (const auto& item : incoming.commands)
                     std::clog << "[COR-Link][КОМАНДА] " << item.first
                               << "=" << item.second << std::endl;
                 if (incoming.commands.empty())
-                    std::clog << "[COR-Link][КОМАНДА] вложенные команды не обнаружены"
+                    std::clog << "[COR-Link][КОМАНДА] дополнительные команды не обнаружены"
                               << std::endl;
             }
             else
             {
-                std::clog << "[COR-Link][ВХОД] получено нераспознанное текстовое сообщение"
-                          << std::endl;
+                std::clog << "[COR-Link][ВХОД] JSON-сообщение отклонено: "
+                          << incoming.parseError << std::endl;
             }
 
             CorLinkAuthResponse response = parseCorLinkAuthResponse(message);

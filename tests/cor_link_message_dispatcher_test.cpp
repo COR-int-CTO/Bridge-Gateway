@@ -1,0 +1,53 @@
+#include "cor_link_message_dispatcher.hpp"
+#include <cstdlib>
+#include <iostream>
+#include <string>
+namespace {
+void require(bool ok,const char* message) {
+    if (!ok) { std::cerr<<"ОШИБКА: "<<message<<std::endl; std::exit(EXIT_FAILURE); }
+}
+}
+int main()
+{
+    const auto settings=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"get_settings","settings_requested":["network","system"],"params":{"command":"network","subcommand":"interfaces"}})");
+    require(settings.validJson && settings.knownCommand,"вложенный запрос настроек должен разбираться");
+    require(settings.commandType=="get_settings","тип команды должен извлекаться из корня");
+    require(settings.commands.size()==4U,"массив категорий и вложенные команды должны извлекаться");
+    require(settings.commands[0].second=="network" && settings.commands[1].second=="system",
+            "категории settings_requested должны извлекаться из массива");
+    const auto events=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"get_events","params":{"filter":{"operation":"recent"}}})");
+    require(events.validJson && events.knownCommand,"get_events должен распознаваться");
+    require(events.commands.size()==1U && events.commands[0].second=="recent",
+            "команда во вложенном объекте должна обнаруживаться");
+    const auto escaped=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"get_settings","settings_requested":["\u006eetwork"]})");
+    require(escaped.validJson && escaped.commands.size()==1U && escaped.commands[0].second=="network",
+            "Unicode escape-последовательности должны декодироваться");
+    const auto unknown=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"future_command","params":{"action":"refresh"}})");
+    require(unknown.validJson && !unknown.knownCommand,
+            "неизвестная команда должна распознаваться, но не исполняться");
+    const auto secret=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"get_settings","password":"dont-log-this","nested":{"device_token":"secret-token","command":"network"}})");
+    require(secret.validJson && secret.commands.size()==1U && secret.commands[0].second=="network",
+            "секретные поля не должны попадать в журнал");
+    require(!chzdr::dispatchCorLinkIncomingMessage(R"({"command_type":"get_settings",})").validJson,
+            "лишняя запятая должна отклоняться");
+    require(!chzdr::dispatchCorLinkIncomingMessage(R"({"command_type":"get_events"} мусор)").validJson,
+            "данные после JSON должны отклоняться");
+    require(!chzdr::dispatchCorLinkIncomingMessage(R"({"command":"\q"})").validJson,
+            "неизвестная escape-последовательность должна отклоняться");
+    std::string deep=R"({"command_type":"get_settings","nested":)";
+    for(int i=0;i<40;++i) deep+=R"({"x":)";
+    deep+="0"; for(int i=0;i<40;++i) deep+="}"; deep+="}";
+    require(!chzdr::dispatchCorLinkIncomingMessage(deep).validJson,"глубина JSON должна ограничиваться");
+    std::string large=R"({"command_type":"get_settings","data":")";
+    large.append(1024U*1024U,'x'); large+=R"("})";
+    require(!chzdr::dispatchCorLinkIncomingMessage(large).validJson,"размер JSON должен ограничиваться");
+    require(!chzdr::dispatchCorLinkIncomingMessage("[1,2,3]").validJson,
+            "корневым элементом должен быть JSON-объект");
+    std::cout<<"Тесты JSON-диспетчера COR-Link пройдены."<<std::endl;
+    return EXIT_SUCCESS;
+}
