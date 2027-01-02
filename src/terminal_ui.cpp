@@ -459,6 +459,10 @@ int runTerminalUi()
     bool running = true;
     int selected = 0;
     int screen = -1;
+    int accountSelected = 0;
+    ControlIpcAccountSnapshot account;
+    std::string accountPassword;
+    std::string accountNotice;
     UiSnapshot info = collectUiSnapshot();
 
     while (running)
@@ -484,7 +488,7 @@ int runTerminalUi()
         }
         else if (screen == 0)
         {
-            drawAccount();
+            drawAccount(account, accountSelected, accountPassword, accountNotice);
         }
         else if (screen == 5)
         {
@@ -500,10 +504,32 @@ int runTerminalUi()
         }
 
         const int key = getch();
-        if (screen == 0 && (key == 'a' || key == 'A'))
+        if (screen == 0)
         {
-            runAccountForm();
-            continue;
+            if (key == KEY_UP || key == KEY_DOWN)
+            {
+                accountSelected = (accountSelected + (key == KEY_UP ? 2 : 1)) % 3;
+                continue;
+            }
+            if (key == '\\n' || key == '\\r' || key == KEY_ENTER)
+            {
+                runAccountForm(account, accountPassword, accountNotice, accountSelected);
+                continue;
+            }
+            if (key == 's' || key == 'S')
+            {
+                saveAccountForm(account, accountPassword, accountNotice);
+                continue;
+            }
+            if (key == KEY_F(5))
+            {
+                ControlIpcAccountSnapshot refreshed;
+                const auto result = queryControlAccount(refreshed);
+                if (result.success) { account = refreshed; accountNotice = "Данные обновлены из демона."; }
+                else { account.status = "Нет связи с демоном"; accountNotice = result.error; }
+                wipeSecret(accountPassword);
+                continue;
+            }
         }
         switch (key)
         {
@@ -533,6 +559,15 @@ int runTerminalUi()
                 {
                     screen = selected;
                     info = collectUiSnapshot();
+                    if (screen == 0)
+                    {
+                        ControlIpcAccountSnapshot loaded;
+                        const auto result = queryControlAccount(loaded);
+                        if (result.success) { account = loaded; accountNotice.clear(); }
+                        else { account = {}; account.status = "Нет связи с демоном"; accountNotice = result.error; }
+                        wipeSecret(accountPassword);
+                        accountSelected = 0;
+                    }
                 }
             }
             break;
