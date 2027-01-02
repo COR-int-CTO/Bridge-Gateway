@@ -56,6 +56,13 @@ public:
         if (position_ != input_.size()) return fail("после JSON обнаружены лишние данные");
         return true;
     }
+    bool accountSettingsValid() const
+    {
+        return loginCount_ == 1U && nodeNameCount_ == 1U && passwordCount_ == 1U &&
+            !result_.accountSettings.login.empty() && !result_.accountSettings.nodeName.empty() &&
+            !result_.accountSettings.password.empty() && result_.accountSettings.login.size() <= 1024U &&
+            result_.accountSettings.nodeName.size() <= 1024U && result_.accountSettings.password.size() <= 1024U;
+    }
 private:
     bool fail(const char* text)
     {
@@ -264,11 +271,7 @@ CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
     result.knownCommand=известнаяКоманда(result.commandType);
     if (result.commandType == "set_settings")
     {
-        result.accountSettings.valid = result.accountSettings.present &&
-            loginCount_ == 1U && nodeNameCount_ == 1U && passwordCount_ == 1U &&
-            !result.accountSettings.login.empty() && !result.accountSettings.nodeName.empty() &&
-            !result.accountSettings.password.empty() && result.accountSettings.login.size() <= 1024U &&
-            result.accountSettings.nodeName.size() <= 1024U && result.accountSettings.password.size() <= 1024U;
+        result.accountSettings.valid = result.accountSettings.present && parser.accountSettingsValid();
     }
     if (result.commandType == "get_settings")
     {
