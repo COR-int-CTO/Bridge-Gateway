@@ -350,6 +350,7 @@ bool editAccountField(const char* label, int row, std::string& value, bool maske
 {
     addText(row, 4, "%s", label);
     mvhline(row + 1, 4, ' ', std::max(1, COLS - 8));
+    move(row + 1, 4);
     if (masked) { for (std::size_t i = 0; i < value.size(); ++i) addch('*'); }
     else addText(row + 1, 4, "%s", value.c_str());
     move(row + 1, std::min(COLS - 2, 4 + static_cast<int>(value.size())));
