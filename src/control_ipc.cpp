@@ -297,9 +297,11 @@ ControlIpcResult submitControlAuth(ControlIpcAuthRequest& request, const std::st
 
 ControlIpcServer::ControlIpcServer(
     std::string socketPath, std::function<std::string()> statusProvider,
-    ControlIpcAuthHandler authHandler)
+    ControlIpcAuthHandler authHandler,
+    std::function<ControlIpcAccountSnapshot()> accountProvider)
     : socketPath_(std::move(socketPath)),
       statusProvider_(std::move(statusProvider)),
+      accountProvider_(std::move(accountProvider)),
       authHandler_(std::move(authHandler)),
       ownerUid_(geteuid())
 {
@@ -480,7 +482,14 @@ void ControlIpcServer::serve()
         std::string response = "ERR access-denied\n";
         if (trusted && readLine(client, request, kMaxRequest))
         {
-            if (request == "STATUS")
+            if (request == "ACCOUNT" && accountProvider_)
+            {
+                const ControlIpcAccountSnapshot snapshot = accountProvider_();
+                response = "OK ACCOUNT|" + encodeHex(snapshot.status) + "|" +
+                           encodeHex(snapshot.email) + "|" + encodeHex(snapshot.nodeName) + "|" +
+                           (snapshot.configured ? "1\n" : "0\n");
+            }
+            else if (request == "STATUS")
             {
                 std::string status = statusProvider_ ? statusProvider_() : "работает";
                 if (status.size() > kMaxStatus) status.resize(kMaxStatus);
