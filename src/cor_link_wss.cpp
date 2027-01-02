@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iostream>
 #include <utility>
 
 namespace chzdr
@@ -242,11 +243,16 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
         std::string message(static_cast<const char*>(in), len);
         if (message == "ping")
         {
+            std::clog << "[COR-Link][PING] получен ping от сервера" << std::endl;
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 pongPending_ = true;
             }
             lws_callback_on_writable(wsi);
+        }
+        else if (message == "pong")
+        {
+            std::clog << "[COR-Link][PING] получен pong от сервера" << std::endl;
         }
         else if (callbacks_.onMessage)
         {
@@ -282,6 +288,7 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
         if (sendPong)
         {
             message = "pong";
+            std::clog << "[COR-Link][PING] отправлен pong серверу" << std::endl;
         }
         if (!message.empty())
         {
