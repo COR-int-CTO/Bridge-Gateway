@@ -113,9 +113,14 @@ bool CorLinkSession::submitCredentials(ControlIpcAuthRequest& request, std::stri
             message = "Менеджер COR-Link не запущен";
             return false;
         }
-        if (request.password.empty() && !tokenAvailable_)
+        const bool accountChanged =
+            request.email != accountSnapshot_.email ||
+            request.nodeName != accountSnapshot_.nodeName;
+        if (request.password.empty() && (!tokenAvailable_ || accountChanged))
         {
-            message = "Для первичной авторизации необходимо ввести пароль";
+            message = accountChanged
+                ? "Для смены учётной записи необходимо ввести пароль"
+                : "Для первичной авторизации необходимо ввести пароль";
             return false;
         }
         if (pendingCredentials_)
@@ -232,8 +237,6 @@ void CorLinkSession::workerLoop()
                 pending_ = {};
                 pendingCredentials_ = false;
                 initialAuth = password.empty() ? token.empty() : true;
-                accountSnapshot_ = account;
-                accountConfigured_ = true;
             }
         }
 
