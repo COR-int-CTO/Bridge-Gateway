@@ -184,7 +184,7 @@ void CorLinkSession::workerLoop()
         std::lock_guard<std::mutex> lock(mutex_);
         accountSnapshot_ = account;
         accountConfigured_ = accountLoaded;
-        tokenAvailable_ = tokenLoaded;
+        tokenAvailable_ = tokenLoaded && accountLoaded;
     }
 
     if (tokenLoaded && !accountLoaded)
