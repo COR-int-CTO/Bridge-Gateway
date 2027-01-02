@@ -330,6 +330,30 @@ std::string buildDeviceOnlineJson(const std::string& utcTimestamp)
            escapeJson(utcTimestamp) + "\"}";
 }
 
+CorLinkIncomingMessage parseCorLinkIncomingMessage(const std::string& json)
+{
+    CorLinkIncomingMessage message;
+    const std::string_view input(json);
+    std::size_t position = 0;
+    skipWhitespace(input, position);
+    if (position >= input.size() || input[position] != '{') return message;
+
+    message.validJson = true;
+    (void)findJsonString(input, "command_type", message.commandType);
+
+    // Журналируем только значения полей, описывающих команды, не всё тело JSON.
+    static const char* const commandKeys[] = {
+        "command", "subcommand", "sub_command", "action", "operation"
+    };
+    for (const char* key : commandKeys)
+    {
+        std::string value;
+        if (findJsonString(input, key, value) && !value.empty())
+            message.commands.emplace_back(key, std::move(value));
+    }
+    return message;
+}
+
 CorLinkAuthResponse parseCorLinkAuthResponse(const std::string& json)
 {
     CorLinkAuthResponse response;
