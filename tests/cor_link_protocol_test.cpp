@@ -88,6 +88,24 @@ int main()
             command.commands[1].second == "interfaces",
             "значения команды и субкоманды должны сохраняться");
 
+    const auto accountRequest = chzdr::parseCorLinkIncomingMessage(
+        R"({"command_type":"get_settings","settings_requested":["account"]})");
+    require(accountRequest.validJson && accountRequest.requestsAccountSettings,
+            "get_settings(account) должен распознаваться отдельно");
+    const auto otherSettingsRequest = chzdr::parseCorLinkIncomingMessage(
+        R"({"command_type":"get_settings","settings_requested":["network"]})");
+    require(otherSettingsRequest.validJson && !otherSettingsRequest.requestsAccountSettings,
+            "запрос других категорий не должен считаться запросом учётной записи");
+
+    const std::string accountResponse = chzdr::buildAccountSettingsResponseJson(
+        "user@example.com", "Шлюз \"CP2B\"\\ основной");
+    require(accountResponse.find("\\"account_login\\":\\"user@example.com\\"") != std::string::npos,
+            "ответ должен использовать legacy поле account_login");
+    require(accountResponse.find("\\"node_name\\":\\"Шлюз \\\"CP2B\\\"\\\\ основной\\"") != std::string::npos,
+            "имя узла должно корректно экранироваться");
+    require(accountResponse.find("password") == std::string::npos,
+            "ответ настроек не должен содержать пароль");
+
     const auto malformedCommand = chzdr::parseCorLinkIncomingMessage("ping");
     require(!malformedCommand.validJson,
             "текстовый ping не должен считаться JSON-командой");
