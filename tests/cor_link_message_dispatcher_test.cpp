@@ -59,7 +59,7 @@ int main()
             nestedSecrets.sanitizedJson.find("t1") == std::string::npos,
             "вложенные пароль и токен должны маскироваться в диагностическом JSON");
     const auto encodedAccount=chzdr::dispatchCorLinkIncomingMessage(
-        R"({"command_type": "set_settings", "settings": {"account": "{\\"node_name\\":\\"Bridge-Gateway (test)\\",\\"login\\":\\"chipizdry@gmail.com\\",\\"password\\":\\"\\"}"}})");
+        R"({"command_type": "set_settings", "settings": {"account": "{\"node_name\":\"Bridge-Gateway (test)\",\"login\":\"chipizdry@gmail.com\",\"password\":\"\"}"}})");
     require(encodedAccount.validJson && encodedAccount.accountSettings.nodeNameOnly &&
             encodedAccount.accountSettings.login=="chipizdry@gmail.com" &&
             encodedAccount.accountSettings.password.empty() &&
