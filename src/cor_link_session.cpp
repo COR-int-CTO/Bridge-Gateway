@@ -306,7 +306,7 @@ void CorLinkSession::workerLoop()
                           << incoming.parseError << std::endl;
             }
 
-            if (incoming.validJson && incoming.requestsAccountSettings &&
+            if (authenticated && incoming.validJson && incoming.requestsAccountSettings &&
                 incoming.commandType == "get_settings" && activeClient != nullptr)
             {
                 CorLinkAccount committedAccount;
