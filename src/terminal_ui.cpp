@@ -335,7 +335,7 @@ void drawAccount(const ControlIpcAccountSnapshot& account, int selected,
         attron(COLOR_PAIR(notice.find("ошиб") != std::string::npos ||
                           notice.find("Не удалось") != std::string::npos
                           ? kColorError : kColorGood));
-        addText(23, 4, "%s", notice.c_str());
+        addText(20, 4, "%s", notice.c_str());
         attroff(COLOR_PAIR(kColorGood) | COLOR_PAIR(kColorError));
     }
     refresh();
