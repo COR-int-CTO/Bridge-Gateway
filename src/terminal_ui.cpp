@@ -282,161 +282,139 @@ void drawDiagnostics(const UiSnapshot& info)
     refresh();
 }
 
-void drawAccount()
+void wipeSecret(std::string& value);\n\nvoid drawAccount(const ControlIpcAccountSnapshot& account, int selected,
+                 const std::string& password, const std::string& notice = {})
 {
     drawFrame("УЧЁТНАЯ ЗАПИСЬ COR-LINK");
+    attron(A_BOLD | COLOR_PAIR(kColorHeader));
+    addText(4, 3, "СОСТОЯНИЕ СОЕДИНЕНИЯ");
+    attroff(A_BOLD);
+
+    int statusColor = kColorWarning;
+    if (account.status.find("Подключено") != std::string::npos) statusColor = kColorGood;
+    else if (account.status.find("Ошибка") != std::string::npos ||
+             account.status.find("Нет связи") != std::string::npos) statusColor = kColorError;
+    else if (account.status.find("Не настроено") != std::string::npos ||
+             account.status.find("Требуется пароль") != std::string::npos) statusColor = kColorWarning;
+
+    attron(COLOR_PAIR(statusColor) | A_BOLD);
+    addText(6, 5, "[●] %s", account.status.empty() ? "Состояние неизвестно" : account.status.c_str());
+    attroff(A_BOLD);
 
     attron(A_BOLD | COLOR_PAIR(kColorHeader));
-    addText(4, 3, "СВЯЗЬ С ФОНОВЫМ ДЕМОНОМ");
+    addText(9, 3, "ПАРАМЕТРЫ УЧЁТНОЙ ЗАПИСИ");
     attroff(A_BOLD);
 
-    const auto ipc = queryControlStatus();
-    if (ipc.success)
-    {
-        attron(COLOR_PAIR(kColorGood) | A_BOLD);
-        addText(6, 4, "IPC: ДОСТУПЕН");
-        attroff(A_BOLD);
-        addText(8, 4, "Состояние демона: %s", ipc.status.c_str());
-    }
-    else
-    {
-        attron(COLOR_PAIR(kColorError) | A_BOLD);
-        addText(6, 4, "IPC: НЕТ СОЕДИНЕНИЯ");
-        attroff(A_BOLD);
-        addText(8, 4, "%s", ipc.error.c_str());
-        attron(COLOR_PAIR(kColorWarning));
-        addText(10, 4, "Запустите chzdr-bridge от того же пользователя, что и UI.");
-        attroff(COLOR_PAIR(kColorWarning));
-    }
+    const int emailColor = selected == 0 ? kColorSelected : kColorBase;
+    attron(COLOR_PAIR(emailColor) | (selected == 0 ? A_BOLD : 0));
+    addText(11, 5, "%s Email       : %-48s", selected == 0 ? ">" : " ",
+            account.email.empty() ? "<не задан>" : account.email.c_str());
+    attroff(A_BOLD);
+
+    const int nodeColor = selected == 1 ? kColorSelected : kColorBase;
+    attron(COLOR_PAIR(nodeColor) | (selected == 1 ? A_BOLD : 0));
+    addText(13, 5, "%s Имя узла    : %-48s", selected == 1 ? ">" : " ",
+            account.nodeName.empty() ? "<не задано>" : account.nodeName.c_str());
+    attroff(A_BOLD);
+
+    const int passwordColor = selected == 2 ? kColorSelected : kColorBase;
+    attron(COLOR_PAIR(passwordColor) | (selected == 2 ? A_BOLD : 0));
+    addText(15, 5, "%s Новый пароль: %-48s", selected == 2 ? ">" : " ",
+            password.empty() ? "<пусто — использовать сохранённый token>" : "********");
+    attroff(A_BOLD);
 
     attron(COLOR_PAIR(kColorHeader));
-    addText(13, 4, "Локальный канал: /tmp/chzdr-bridge.sock");
-    addText(14, 4, "Права доступа: UID клиента должен совпадать с UID демона.");
+    addText(18, 4, "↑/↓ — выбрать поле   ENTER — изменить поле");
+    addText(19, 4, "S — сохранить и подключить   F5 — обновить из демона");
+    addText(21, 4, "Пароль не загружается из демона и никогда не сохраняется на диск.");
     attroff(COLOR_PAIR(kColorHeader));
-    attron(A_BOLD);
-    addText(17, 4, "A — настроить COR-Link / выполнить авторизацию");
-    attroff(A_BOLD);
-    addText(19, 4, "Пароль вводится скрыто и не записывается на диск.");
+    if (!notice.empty())
+    {
+        attron(COLOR_PAIR(notice.find("ошиб") != std::string::npos ||
+                          notice.find("Не удалось") != std::string::npos
+                          ? kColorError : kColorGood));
+        addText(23, 4, "%s", notice.c_str());
+        attroff(COLOR_PAIR(kColorGood) | COLOR_PAIR(kColorError));
+    }
     refresh();
 }
 
-void wipeSecret(std::string& value)
+bool editAccountField(const char* label, int row, std::string& value, bool masked)
 {
-    volatile char* data = value.empty() ? nullptr : &value[0];
-    for (std::size_t i = 0; i < value.size(); ++i) data[i] = 0;
-    value.clear();
-}
-
-bool promptInput(const char* label, std::string& value, bool masked)
-{
-    value.clear();
-    value.reserve(1024);
-    std::vector<int> displayWidths;
-    drawFrame("НАСТРОЙКА COR-LINK");
-    addText(6, 4, "%s", label);
-    addText(9, 4, "ENTER — подтвердить, ESC — отменить");
-    move(7, 4);
+    addText(row, 4, "%s", label);
+    move(row + 1, 4);
     curs_set(1);
     refresh();
-
+    std::vector<int> widths;
     while (true)
     {
         wint_t input = 0;
         const int keyType = get_wch(&input);
         if (keyType == ERR) continue;
-
-        if (keyType == OK && input == 27)
-        {
-            wipeSecret(value);
-            curs_set(0);
-            return false;
-        }
-        if (keyType == OK && (input == L'\n' || input == L'\r'))
-        {
-            curs_set(0);
-            return true;
-        }
+        if (keyType == OK && input == 27) { curs_set(0); return false; }
+        if (keyType == OK && (input == L'\\n' || input == L'\\r')) { curs_set(0); return true; }
         if ((keyType == KEY_CODE_YES && input == KEY_BACKSPACE) ||
             (keyType == OK && (input == 127 || input == 8)))
         {
-            if (!value.empty() && !displayWidths.empty())
+            if (!value.empty())
             {
-                std::size_t start = value.size() - 1;
-                while (start > 0 &&
-                       (static_cast<unsigned char>(value[start]) & 0xc0U) == 0x80U)
-                    --start;
-                for (std::size_t i = start; i < value.size(); ++i) value[i] = 0;
-                value.resize(start);
-
-                int y = 7, x = 4;
-                getyx(stdscr, y, x);
-                const int width = displayWidths.back();
-                displayWidths.pop_back();
-                const int newX = std::max(4, x - width);
-                mvhline(y, newX, ' ', width);
-                move(y, newX);
+                std::size_t begin = value.size() - 1;
+                while (begin > 0 && (static_cast<unsigned char>(value[begin]) & 0xc0U) == 0x80U) --begin;
+                value.resize(begin);
+                int y = 0, x = 0; getyx(stdscr, y, x);
+                const int width = masked ? 1 : 1;
+                mvhline(y, std::max(4, x - width), ' ', width);
+                move(y, std::max(4, x - width));
             }
             continue;
         }
-        if (keyType != OK || !std::iswprint(input)) continue;
-
+        if (keyType != OK || !std::iswprint(input) || value.size() >= 1024) continue;
         char encoded[MB_LEN_MAX]{};
         std::mbstate_t state{};
         const std::size_t length = std::wcrtomb(encoded, static_cast<wchar_t>(input), &state);
-        if (length == static_cast<std::size_t>(-1) || value.size() + length > 1024)
-            continue;
-
+        if (length == static_cast<std::size_t>(-1) || value.size() + length > 1024) continue;
         value.append(encoded, length);
-        const int width = masked ? 1 :
-            std::max(1, ::wcwidth(static_cast<wchar_t>(input)));
-        displayWidths.push_back(width);
         if (masked) addch('*');
-        else
-        {
-            const wchar_t displayChar = static_cast<wchar_t>(input);
-            addnwstr(&displayChar, 1);
-        }
+        else { const wchar_t ch = static_cast<wchar_t>(input); addnwstr(&ch, 1); }
     }
 }
 
-void runAccountForm()
+void runAccountForm(ControlIpcAccountSnapshot& account, std::string& password,
+                    std::string& notice, int selected)
 {
-    chzdr::ControlIpcAuthRequest request;
-    if (!promptInput("Email COR-Link:", request.email, false)) return;
-    if (!promptInput("Пароль COR-Link:", request.password, true))
+    if (selected == 0)
     {
-        wipeSecret(request.password);
-        return;
+        if (!editAccountField("Введите Email (ESC — отмена):", 5, account.email, false)) return;
     }
-    if (!promptInput("Имя узла:", request.nodeName, false))
+    else if (selected == 1)
     {
-        wipeSecret(request.password);
-        return;
-    }
-
-    const auto result = chzdr::submitControlAuth(request);
-    wipeSecret(request.password);
-    wipeSecret(request.email);
-    wipeSecret(request.nodeName);
-
-    drawFrame("РЕЗУЛЬТАТ АВТОРИЗАЦИИ");
-    if (result.success)
-    {
-        attron(COLOR_PAIR(kColorGood) | A_BOLD);
-        addText(7, 4, "Запрос передан демону.");
-        attroff(A_BOLD);
-        addText(9, 4, "%s", result.status.c_str());
+        if (!editAccountField("Введите имя узла (ESC — отмена):", 5, account.nodeName, false)) return;
     }
     else
     {
-        attron(COLOR_PAIR(kColorError) | A_BOLD);
-        addText(7, 4, "Не удалось передать данные авторизации.");
-        attroff(A_BOLD);
-        addText(9, 4, "%s", result.error.c_str());
+        wipeSecret(password);
+        if (!editAccountField("Введите новый пароль (пустой — без смены пароля, ESC — отмена):",
+                              5, password, true)) wipeSecret(password);
     }
-    addText(13, 4, "Нажмите любую клавишу для возврата.");
-    refresh();
-    (void)getch();
+    notice = "Поле изменено; нажмите S для сохранения.";
+}
+
+void saveAccountForm(ControlIpcAccountSnapshot& account, std::string& password,
+                     std::string& notice)
+{
+    ControlIpcAuthRequest request{account.email, password, account.nodeName};
+    const auto result = submitControlAuth(request);
+    wipeSecret(request.password);
+    wipeSecret(password);
+    if (!result.success)
+    {
+        notice = result.error;
+        return;
+    }
+    notice = result.status;
+    ControlIpcAccountSnapshot refreshed;
+    const auto query = queryControlAccount(refreshed);
+    if (query.success) account = refreshed;
 }
 
 void drawPlaceholder(const char* title)
