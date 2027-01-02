@@ -58,6 +58,16 @@ int main()
             nestedSecrets.sanitizedJson.find("p1") == std::string::npos &&
             nestedSecrets.sanitizedJson.find("t1") == std::string::npos,
             "вложенные пароль и токен должны маскироваться в диагностическом JSON");
+    const auto encodedAccount=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type": "set_settings", "settings": {"account": "{\\"node_name\\":\\"Bridge-Gateway (test)\\",\\"login\\":\\"chipizdry@gmail.com\\",\\"password\\":\\"\\"}"}})");
+    require(encodedAccount.validJson && encodedAccount.accountSettings.nodeNameOnly &&
+            encodedAccount.accountSettings.login=="chipizdry@gmail.com" &&
+            encodedAccount.accountSettings.password.empty() &&
+            encodedAccount.accountSettings.nodeName=="Bridge-Gateway (test)",
+            "JSON-строка settings.account с пустым паролем должна распознаваться как обновление имени");
+    require(encodedAccount.sanitizedJson.find("\\"password\\":\\"****\\"") != std::string::npos &&
+            encodedAccount.sanitizedJson.find("\\"login\\":\\"chipizdry@gmail.com\\"") != std::string::npos,
+            "вложенный JSON в settings.account должен журналироваться с маскировкой пароля");
     const auto incompleteAccount=chzdr::dispatchCorLinkIncomingMessage(
         R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз","login":"operator@example.com"}}})");
     require(incompleteAccount.validJson && !incompleteAccount.accountSettings.valid,

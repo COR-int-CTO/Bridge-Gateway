@@ -77,6 +77,8 @@ public:
         }
         for (auto it = merged.rbegin(); it != merged.rend(); ++it)
             result.replace(it->first, it->second - it->first, "\"****\"");
+        for (auto it = secretStringOverrides_.rbegin(); it != secretStringOverrides_.rend(); ++it)
+            result.replace(it->first, it->second.first - it->first, it->second.second);
         return result;
     }
     bool accountSettingsValid() const
@@ -88,9 +90,13 @@ public:
     }
     bool nodeNameUpdateValid() const
     {
-        return loginCount_ == 0U && nodeNameCount_ == 1U && passwordCount_ == 0U &&
+        const bool withoutCredentials = loginCount_ == 0U && passwordCount_ == 0U;
+        const bool sameAccountWithoutPassword = loginCount_ == 1U && passwordCount_ == 1U &&
+            !result_.accountSettings.login.empty() && result_.accountSettings.password.empty();
+        return (withoutCredentials || sameAccountWithoutPassword) && nodeNameCount_ == 1U &&
             !result_.accountSettings.nodeName.empty() && result_.accountSettings.nodeName.size() <= 1024U;
     }
+    bool embeddedAccountNodeNameUpdate() const { return embeddedAccountNodeNameUpdate_; }
 private:
     bool fail(const char* text)
     {
@@ -242,7 +248,37 @@ private:
         char c=input_[position_];
         if (c=='"') {
             std::string s;
+            const std::size_t rawStringStart = position_;
             if (!string(s)) return false;
+            if (path == "settings.account") {
+                CorLinkIncomingMessage embedded;
+                const std::string wrapped = "{\\"settings\\":" + s + "}";
+                Parser embeddedParser(wrapped, embedded);
+                if (embeddedParser.parse() && embedded.accountSettings.present) {
+                    loginCount_ += embeddedParser.loginCount_;
+                    nodeNameCount_ += embeddedParser.nodeNameCount_;
+                    passwordCount_ += embeddedParser.passwordCount_;
+                    result_.accountSettings.login = embedded.accountSettings.login;
+                    result_.accountSettings.nodeName = embedded.accountSettings.nodeName;
+                    result_.accountSettings.password = embedded.accountSettings.password;
+                    result_.accountSettings.present = true;
+                    embeddedAccountNodeNameUpdate_ = embeddedParser.nodeNameUpdateValid();
+                    const std::string sanitizedWrapped = embeddedParser.sanitizedJson();
+                    const std::string sanitizedInner = sanitizedWrapped.substr(12U, sanitizedWrapped.size() - 13U);
+                    std::string encoded;
+                    encoded.reserve(sanitizedInner.size() + 8U);
+                    for (const char ch : sanitizedInner) {
+                        if (ch == '\\\\' || ch == '"') { encoded.push_back('\\\\'); encoded.push_back(ch); }
+                        else if (ch == '\\b') encoded += "\\\\b";
+                        else if (ch == '\\f') encoded += "\\\\f";
+                        else if (ch == '\\n') encoded += "\\\\n";
+                        else if (ch == '\\r') encoded += "\\\\r";
+                        else if (ch == '\\t') encoded += "\\\\t";
+                        else encoded.push_back(ch);
+                    }
+                    secretStringOverrides_.emplace_back(rawStringStart, position_, "\\\"" + encoded + "\\\"");
+                }
+            }
             if (path == "settings.account.login" || path == "settings.login" ||
                 path == "settings.account.account_login" || path == "settings.account_login") {
                 if (++loginCount_ != 1U) return fail("повторяется поле login учётной записи");
@@ -307,6 +343,8 @@ private:
     unsigned nodeNameCount_=0;
     unsigned passwordCount_=0;
     std::vector<std::pair<std::size_t, std::size_t>> secretRanges_;
+    std::vector<std::pair<std::size_t, std::pair<std::size_t, std::string>>> secretStringOverrides_;
+    bool embeddedAccountNodeNameUpdate_ = false;
 };
 } // namespace
 CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)

@@ -360,6 +360,14 @@ void CorLinkSession::workerLoop()
             if (authenticated && incoming.validJson && incoming.commandType == "set_settings" &&
                 incoming.accountSettings.nodeNameOnly && activeClient != nullptr)
             {
+                if (!incoming.accountSettings.login.empty() &&
+                    incoming.accountSettings.login != account.email)
+                {
+                    (void)activeClient->sendText(buildSettingsErrorJson(
+                        "Для смены учётной записи требуется пароль; текущая привязка сохранена"));
+                    std::clog << "[COR-Link][НАСТРОЙКИ][ОТКАЗ] node_name не изменён: login не совпадает с текущей учётной записью" << std::endl;
+                    return;
+                }
                 CorLinkAccount updatedAccount = account;
                 updatedAccount.nodeName = incoming.accountSettings.nodeName;
                 std::string storeError;
