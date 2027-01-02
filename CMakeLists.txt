@@ -1,5 +1,23 @@
 cmake_minimum_required(VERSION 3.20)
 project(chzdr_bridge VERSION 0.2.1 DESCRIPTION "CHZDR-BRIDGE — сетевой шлюз для OpenWrt" LANGUAGES CXX)
+
+# Номер сборки — количество коммитов текущей ветки; дата фиксируется при конфигурации.
+find_package(Git QUIET)
+set(CHZDR_BUILD_NUMBER "0")
+if(GIT_FOUND)
+    execute_process(
+        COMMAND ${GIT_EXECUTABLE} rev-list --count HEAD
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE CHZDR_BUILD_NUMBER
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if(NOT CHZDR_BUILD_NUMBER MATCHES "^[0-9]+$")
+        set(CHZDR_BUILD_NUMBER "0")
+    endif()
+endif()
+set(CHZDR_BUILD_VERSION "${PROJECT_VERSION}.${CHZDR_BUILD_NUMBER}")
+string(TIMESTAMP CHZDR_BUILD_DATE "%Y-%m-%dT%H:%M:%SZ" UTC)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBWEBSOCKETS REQUIRED IMPORTED_TARGET libwebsockets)
 
@@ -8,6 +26,9 @@ add_executable(chzdr-bridge
     src/cor_link_wss.cpp src/cor_link_token_store.cpp src/cor_link_account_store.cpp
     src/cor_link_session.cpp src/control_ipc.cpp)
 target_compile_features(chzdr-bridge PRIVATE cxx_std_17)
+target_compile_definitions(chzdr-bridge PRIVATE
+    CHZDR_BUILD_VERSION="${CHZDR_BUILD_VERSION}"
+    CHZDR_BUILD_DATE="${CHZDR_BUILD_DATE}")
 target_include_directories(chzdr-bridge PRIVATE src)
 target_link_libraries(chzdr-bridge PRIVATE PkgConfig::LIBWEBSOCKETS)
 set_target_properties(chzdr-bridge PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)

@@ -335,10 +335,15 @@ std::string buildAccountSettingsResponseJson(const std::string& login, const std
     return json;
 }
 
-std::string buildTestSettingsResponseJson(const std::string& nodeName)
+std::string buildTestSettingsResponseJson(
+    const std::string& nodeName,
+    const std::string& version,
+    const std::string& buildDate)
 {
     return "{\"command_type\":\"settings_response\",\"category\":\"test\",\"data\":{\"node_name\":\"" +
-           escapeJson(nodeName) + "\",\"model_id\":10}}";
+           escapeJson(nodeName) + "\",\"model_id\":10,\"version\":\"" +
+           escapeJson(version) + "\",\"build_date\":\"" +
+           escapeJson(buildDate) + "\"}}";
 }
 
 std::string buildSetSettingsAckJson(const std::string& category)

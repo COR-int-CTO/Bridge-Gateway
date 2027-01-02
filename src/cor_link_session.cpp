@@ -335,7 +335,8 @@ void CorLinkSession::workerLoop()
                 }
                 if (incoming.requestsTestSettings)
                 {
-                    const std::string settings = buildTestSettingsResponseJson(committedAccount.nodeName);
+                    const std::string settings = buildTestSettingsResponseJson(
+                        committedAccount.nodeName, CHZDR_BUILD_VERSION, CHZDR_BUILD_DATE);
                     if (!activeClient->sendText(settings))
                         std::clog << "[COR-Link][ОШИБКА] не удалось отправить ответ категории test" << std::endl;
                 }

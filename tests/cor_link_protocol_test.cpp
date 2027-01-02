@@ -106,10 +106,11 @@ int main()
     require(accountResponse.find("password") == std::string::npos,
             "ответ настроек не должен содержать пароль");
 
-    const std::string testResponse = chzdr::buildTestSettingsResponseJson("Шлюз \"CP2B\"");
+    const std::string testResponse = chzdr::buildTestSettingsResponseJson(
+        "Шлюз \"CP2B\"", "0.2.1.15", "2027-01-02T12:34:56Z");
     require(testResponse ==
-                "{\"command_type\":\"settings_response\",\"category\":\"test\",\"data\":{\"node_name\":\"Шлюз \\\"CP2B\\\"\",\"model_id\":10}}",
-            "ответ категории test должен содержать node_name и model_id=10");
+                R"({"command_type":"settings_response","category":"test","data":{"node_name":"Шлюз \"CP2B\"","model_id":10,"version":"0.2.1.15","build_date":"2027-01-02T12:34:56Z"}})",
+            "ответ категории test должен содержать версию сборки и дату компиляции");
     require(chzdr::buildSetSettingsAckJson("account") ==
                 "{\"command_type\":\"set_settings_ack\",\"status\":\"ok\",\"category\":\"account\"}",
             "успешное изменение node_name должно подтверждаться legacy ACK");
