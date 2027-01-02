@@ -350,7 +350,6 @@ bool editAccountField(const char* label, int row, std::string& value, bool maske
     move(row + 1, std::min(COLS - 2, 4 + static_cast<int>(value.size())));
     curs_set(1);
     refresh();
-    std::vector<int> widths;
     while (true)
     {
         wint_t input = 0;
@@ -520,7 +519,7 @@ int runTerminalUi()
                 accountSelected = (accountSelected + (key == KEY_UP ? 2 : 1)) % 3;
                 continue;
             }
-            if (key == '\\n' || key == '\\r' || key == KEY_ENTER)
+            if (key == '\n' || key == '\r' || key == KEY_ENTER)
             {
                 runAccountForm(account, accountPassword, accountNotice, accountSelected);
                 continue;
