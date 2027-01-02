@@ -369,7 +369,7 @@ CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
     }
     if (result.commandType == "get_events")
     {
-        const std::string::size_type key = json.find("\\\"count\\\"");
+        const std::string::size_type key = json.find("\"count\"");
         if (key != std::string::npos)
         {
             const auto colon = json.find(':', key);
