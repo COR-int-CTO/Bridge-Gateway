@@ -108,6 +108,11 @@ WssState WssClient::state() const noexcept
     return state_.load();
 }
 
+bool WssClient::tlsVerified() const noexcept
+{
+    return tlsVerified_.load();
+}
+
 bool WssClient::sendText(const std::string& message)
 {
     if (!connected_.load() || stopping_.load())
@@ -143,6 +148,7 @@ bool WssClient::run()
     }
 
     connected_.store(false);
+    tlsVerified_.store(false);
     connectionClosed_.store(false);
     setState(WssState::Connecting);
 
@@ -175,6 +181,8 @@ bool WssClient::run()
     connectInfo.host = config_.host.c_str();
     connectInfo.origin = config_.host.c_str();
     connectInfo.protocol = kProtocolName;
+    // Не добавлять LCCSCF_ALLOW_SELFSIGNED, LCCSCF_SKIP_SERVER_CERT_HOSTNAME_CHECK
+    // или LCCSCF_ALLOW_INSECURE: проверка цепочки и имени сервера обязательна.
     connectInfo.ssl_connection = LCCSCF_USE_SSL;
 
     if (lws_client_connect_via_info(&connectInfo) == nullptr)
@@ -203,6 +211,7 @@ bool WssClient::run()
     }
 
     connected_.store(false);
+    tlsVerified_.store(false);
     if (state_.load() != WssState::Error)
     {
         setState(WssState::Disconnected);
@@ -229,6 +238,9 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
     switch (reason)
     {
     case LWS_CALLBACK_CLIENT_ESTABLISHED:
+        // libwebsockets вызывает ESTABLISHED только после успешного TLS handshake.
+        // При ошибке проверки сертификата соединение завершается до этого события.
+        tlsVerified_.store(true);
         connected_.store(true);
         setState(WssState::Connected);
         {
@@ -322,6 +334,7 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
 
     case LWS_CALLBACK_CLIENT_CONNECTION_ERROR:
     {
+        tlsVerified_.store(false);
         const char* detail = in == nullptr ? nullptr : static_cast<const char*>(in);
         connected_.store(false);
         setError(detail == nullptr ? "Ошибка WSS-соединения (DNS/TCP/TLS)" : detail);
@@ -329,6 +342,7 @@ int WssClient::handleCallback(struct lws* wsi, enum lws_callback_reasons reason,
     }
 
     case LWS_CALLBACK_CLIENT_CLOSED:
+        tlsVerified_.store(false);
         connected_.store(false);
         if (!stopping_.load() && state_.load() != WssState::Error)
         {

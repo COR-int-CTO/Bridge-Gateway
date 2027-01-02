@@ -53,6 +53,8 @@ public:
     bool sendText(const std::string& message);
 
     WssState state() const noexcept;
+    // Истина только после успешного TLS handshake и проверки peer-сертификата.
+    bool tlsVerified() const noexcept;
     std::string lastError() const;
 
     static bool validateConfig(const WssConfig& config, std::string* error = nullptr);
@@ -69,6 +71,7 @@ private:
     std::atomic<lws_context*> context_{nullptr};
     std::atomic<bool> stopping_{false};
     std::atomic<bool> connected_{false};
+    std::atomic<bool> tlsVerified_{false};
     std::atomic<bool> connectionClosed_{false};
     std::atomic<WssState> state_{WssState::Disconnected};
     mutable std::mutex mutex_;

@@ -26,6 +26,8 @@ int main()
     check(chzdr::WssClient::validateConfig(config, &error),
           "валидная конфигурация WSS должна приниматься");
     check(error.empty(), "ошибка должна очищаться для валидной конфигурации");
+    chzdr::WssClient client(config);
+    check(!client.tlsVerified(), "TLS не должен считаться проверенным до успешного handshake");
 
     config.host.clear();
     check(!chzdr::WssClient::validateConfig(config, &error),
