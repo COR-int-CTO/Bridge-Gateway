@@ -28,6 +28,7 @@ public:
 
     bool submitCredentials(ControlIpcAuthRequest& request, std::string& message);
     std::string status() const;
+    ControlIpcAccountSnapshot accountSnapshot() const;
 
 private:
     void workerLoop();
@@ -48,6 +49,9 @@ private:
     bool pendingCredentials_ = false;
     ControlIpcAuthRequest pending_;
     std::string status_ = "Не настроено";
+    CorLinkAccount accountSnapshot_;
+    bool accountConfigured_ = false;
+    bool tokenAvailable_ = false;
 };
 
 } // namespace chzdr
