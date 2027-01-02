@@ -293,7 +293,7 @@ void drawAccount(const ControlIpcAccountSnapshot& account, int selected,
     attroff(A_BOLD);
 
     int statusColor = kColorWarning;
-    if (account.status.find("Подключено") != std::string::npos) statusColor = kColorGood;
+    if (account.status == "Подключено к COR-Link") statusColor = kColorGood;
     else if (account.status.find("Ошибка") != std::string::npos ||
              account.status.find("Нет связи") != std::string::npos) statusColor = kColorError;
     else if (account.status.find("Не настроено") != std::string::npos ||
@@ -389,11 +389,15 @@ void runAccountForm(ControlIpcAccountSnapshot& account, std::string& password,
 {
     if (selected == 0)
     {
-        if (!editAccountField("Введите Email (ESC — отмена):", 5, account.email, false)) return;
+        std::string edited = account.email;
+        if (!editAccountField("Введите Email (ESC — отмена):", 5, edited, false)) return;
+        account.email = std::move(edited);
     }
     else if (selected == 1)
     {
-        if (!editAccountField("Введите имя узла (ESC — отмена):", 5, account.nodeName, false)) return;
+        std::string edited = account.nodeName;
+        if (!editAccountField("Введите имя узла (ESC — отмена):", 5, edited, false)) return;
+        account.nodeName = std::move(edited);
     }
     else
     {
