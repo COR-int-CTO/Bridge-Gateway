@@ -52,7 +52,12 @@ CorLinkIncomingMessage parseCorLinkIncomingMessage(const std::string& json);
 // Разбирает auth response. Успехом считается только cloud_status=authenticated.
 CorLinkAuthResponse parseCorLinkAuthResponse(const std::string& json);
 
-// Формирует ответ legacy get_settings(account) без передачи пароля.\nstd::string buildAccountSettingsResponseJson(const std::string& login, const std::string& nodeName);\n\n// Формирует событие присутствия после подтверждённой авторизации.
+// Формирует ответ legacy get_settings(account) без передачи пароля.
+std::string buildAccountSettingsResponseJson(
+    const std::string& login,
+    const std::string& nodeName);
+
+// Формирует событие присутствия после подтверждённой авторизации.
 std::string buildDeviceOnlineJson(const std::string& utcTimestamp);
 
 } // namespace chzdr
