@@ -276,8 +276,8 @@ private:
                         else if (ch == '\\t') encoded += "\\\\t";
                         else encoded.push_back(ch);
                     }
-                    std::string replacement = "\\\"";
-                    replacement += encoded;
+                    std::string replacement = "\"";
+                    replacement += "\"";
                     replacement += "\\\"";
                     secretStringOverrides_.push_back({rawStringStart, {position_, replacement}});
                 }
