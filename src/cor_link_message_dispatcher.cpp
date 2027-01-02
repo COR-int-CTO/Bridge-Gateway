@@ -276,7 +276,10 @@ private:
                         else if (ch == '\\t') encoded += "\\\\t";
                         else encoded.push_back(ch);
                     }
-                    secretStringOverrides_.emplace_back(rawStringStart, position_, "\\\"" + encoded + "\\\"");
+                    std::string replacement = "\\\"";
+                    replacement += encoded;
+                    replacement += "\\\"";
+                    secretStringOverrides_.push_back({rawStringStart, {position_, replacement}});
                 }
             }
             if (path == "settings.account.login" || path == "settings.login" ||
