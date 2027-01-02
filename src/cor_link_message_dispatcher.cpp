@@ -281,6 +281,10 @@ private:
                     replacement += "\\\"";
                     secretStringOverrides_.push_back({rawStringStart, {position_, replacement}});
                 }
+                else
+                {
+                    secretStringOverrides_.push_back({rawStringStart, {position_, "\"****\""}});
+                }
             }
             if (path == "settings.account.login" || path == "settings.login" ||
                 path == "settings.account.account_login" || path == "settings.account_login") {
