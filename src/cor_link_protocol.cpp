@@ -327,11 +327,11 @@ std::string buildTokenAuthJson(
 
 std::string buildAccountSettingsResponseJson(const std::string& login, const std::string& nodeName)
 {
-    std::string json = "{\\"command_type\\":\\"settings_response\\",\\"category\\":\\"account\\",\\"data\\":{\\"account_login\\":\\"";
+    std::string json = "{\"command_type\":\"settings_response\",\"category\":\"account\",\"data\":{\"account_login\":\"";
     json += escapeJson(login);
-    json += "\\",\\"node_name\\":\\"";
+    json += "\",\"node_name\":\"";
     json += escapeJson(nodeName);
-    json += "\\"}}";
+    json += "\"}}";
     return json;
 }
 
