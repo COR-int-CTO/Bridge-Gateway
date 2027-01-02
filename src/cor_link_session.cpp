@@ -309,8 +309,13 @@ void CorLinkSession::workerLoop()
             if (incoming.validJson && incoming.requestsAccountSettings &&
                 incoming.commandType == "get_settings" && activeClient != nullptr)
             {
+                CorLinkAccount committedAccount;
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    committedAccount = accountSnapshot_;
+                }
                 const std::string settings = buildAccountSettingsResponseJson(
-                    account.email, account.nodeName);
+                    committedAccount.email, committedAccount.nodeName);
                 (void)activeClient->sendText(settings);
             }
 
