@@ -51,7 +51,7 @@ public:
         whitespace();
         if (position_ >= input_.size() || input_[position_] != '{')
             return fail("корневой элемент JSON должен быть объектом");
-        if (!value("", 0U, false, false)) return false;
+        if (!value("", 0U, false, false, true)) return false;
         whitespace();
         if (position_ != input_.size()) return fail("после JSON обнаружены лишние данные");
         return true;
@@ -190,7 +190,7 @@ private:
         if (input_.substr(position_,w.size())!=w) return fail("неверное значение JSON");
         position_+=w.size(); return true;
     }
-    bool value(const std::string& key, std::size_t depth, bool rootCommandType, bool settingsItem)
+    bool value(const std::string& key, std::size_t depth, bool rootCommandType, bool settingsItem, bool allowLog)
     {
         if (depth>ЛимитГлубина) return fail("превышена допустимая глубина JSON");
         if (++nodes_>ЛимитУзлы) return fail("превышено допустимое число элементов JSON");
@@ -200,7 +200,7 @@ private:
         if (c=='"') {
             std::string s;
             if (!string(s)) return false;
-            if (!секретноеПоле(key) && безопасноеЗначение(s)) {
+            if (allowLog && !секретноеПоле(key) && безопасноеЗначение(s)) {
                 if (rootCommandType) result_.commandType=s;
                 else if (полеКоманды(key) || settingsItem)
                     result_.commands.emplace_back(settingsItem ? "settings_requested" : key,s);
@@ -214,7 +214,7 @@ private:
                 std::string child;
                 if (!string(child)) return false;
                 whitespace(); if (!consume(':')) return false;
-                if (!value(child,depth+1U,child=="command_type" && depth==0U,false)) return false;
+                if (!value(child,depth+1U,child=="command_type" && depth==0U,false,allowLog && !секретноеПоле(child))) return false;
                 whitespace();
                 if (position_<input_.size() && input_[position_]=='}') { ++position_; return true; }
                 if (!consume(',')) return false;
@@ -227,7 +227,7 @@ private:
             if (position_<input_.size() && input_[position_]==']') { ++position_; return true; }
             while (position_<input_.size()) {
                 bool category=(key=="settings_requested" && !секретноеПоле(key));
-                if (!value(category ? key : "",depth+1U,false,category)) return false;
+                if (!value(category ? key : "",depth+1U,false,category,allowLog && !секретноеПоле(key))) return false;
                 whitespace();
                 if (position_<input_.size() && input_[position_]==']') { ++position_; return true; }
                 if (!consume(',')) return false;
