@@ -252,7 +252,7 @@ private:
             if (!string(s)) return false;
             if (path == "settings.account") {
                 CorLinkIncomingMessage embedded;
-                const std::string wrapped = "{\\"settings\\":" + s + "}";
+                const std::string wrapped = "{\"settings\":" + s + "}";
                 Parser embeddedParser(wrapped, embedded);
                 if (embeddedParser.parse() && embedded.accountSettings.present) {
                     loginCount_ += embeddedParser.loginCount_;
@@ -268,17 +268,17 @@ private:
                     std::string encoded;
                     encoded.reserve(sanitizedInner.size() + 8U);
                     for (const char ch : sanitizedInner) {
-                        if (ch == '\\\\' || ch == '"') { encoded.push_back('\\\\'); encoded.push_back(ch); }
-                        else if (ch == '\\b') encoded += "\\\\b";
-                        else if (ch == '\\f') encoded += "\\\\f";
-                        else if (ch == '\\n') encoded += "\\\\n";
-                        else if (ch == '\\r') encoded += "\\\\r";
-                        else if (ch == '\\t') encoded += "\\\\t";
+                        if (ch == '\\' || ch == '"') { encoded.push_back('\\'); encoded.push_back(ch); }
+                        else if (ch == '\b') encoded += "\\b";
+                        else if (ch == '\f') encoded += "\\f";
+                        else if (ch == '\n') encoded += "\\n";
+                        else if (ch == '\r') encoded += "\\r";
+                        else if (ch == '\t') encoded += "\\t";
                         else encoded.push_back(ch);
                     }
                     std::string replacement = "\"";
+                    replacement += encoded;
                     replacement += "\"";
-                    replacement += "\\\"";
                     secretStringOverrides_.push_back({rawStringStart, {position_, replacement}});
                 }
                 else
