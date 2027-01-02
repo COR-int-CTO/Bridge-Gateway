@@ -25,6 +25,24 @@ int main()
     require(networkSettings.validJson && !networkSettings.requestsAccountSettings,
             "запрос категории network не должен запускать ответ account");
 
+    const auto setAccount=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз CP2B","login":"operator@example.com","password":"secret-value"}}})");
+    require(setAccount.validJson && setAccount.knownCommand && setAccount.accountSettings.valid,
+            "полная команда смены учётной записи должна разбираться");
+    require(setAccount.accountSettings.login=="operator@example.com" &&
+            setAccount.accountSettings.nodeName=="Шлюз CP2B" &&
+            setAccount.accountSettings.password=="secret-value",
+            "поля учётной записи должны извлекаться из settings.account");
+    require(setAccount.commands.empty(),
+            "поля учётной записи и пароль не должны попадать в журнал команд");
+    const auto incompleteAccount=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз","login":"operator@example.com"}}})");
+    require(incompleteAccount.validJson && !incompleteAccount.accountSettings.valid,
+            "неполная команда смены учётной записи должна отклоняться");
+    const auto duplicatePassword=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз","login":"operator@example.com","password":"one","password":"two"}}})");
+    require(!duplicatePassword.validJson,
+            "повторяющееся поле пароля должно отклоняться");
     const auto events=chzdr::dispatchCorLinkIncomingMessage(
         R"({"command_type":"get_events","params":{"filter":{"operation":"recent"}}})");
     require(events.validJson && events.knownCommand,"get_events должен распознаваться");

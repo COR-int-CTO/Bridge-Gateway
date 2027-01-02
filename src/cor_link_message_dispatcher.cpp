@@ -51,7 +51,7 @@ public:
         whitespace();
         if (position_ >= input_.size() || input_[position_] != '{')
             return fail("корневой элемент JSON должен быть объектом");
-        if (!value("", 0U, false, false, true)) return false;
+        if (!value("", 0U, false, false, true, "")) return false;
         whitespace();
         if (position_ != input_.size()) return fail("после JSON обнаружены лишние данные");
         return true;
@@ -190,7 +190,7 @@ private:
         if (input_.substr(position_,w.size())!=w) return fail("неверное значение JSON");
         position_+=w.size(); return true;
     }
-    bool value(const std::string& key, std::size_t depth, bool rootCommandType, bool settingsItem, bool allowLog)
+    bool value(const std::string& key, std::size_t depth, bool rootCommandType, bool settingsItem, bool allowLog, const std::string& path)
     {
         if (depth>ЛимитГлубина) return fail("превышена допустимая глубина JSON");
         if (++nodes_>ЛимитУзлы) return fail("превышено допустимое число элементов JSON");
@@ -200,6 +200,9 @@ private:
         if (c=='"') {
             std::string s;
             if (!string(s)) return false;
+            if (path == "settings.account.login") { if (++loginCount_ != 1U) return fail("повторяется поле login учётной записи"); result_.accountSettings.login = s; }
+            else if (path == "settings.account.node_name") { if (++nodeNameCount_ != 1U) return fail("повторяется поле node_name учётной записи"); result_.accountSettings.nodeName = s; }
+            else if (path == "settings.account.password") { if (++passwordCount_ != 1U) return fail("повторяется поле password учётной записи"); result_.accountSettings.password = s; }
             if (allowLog && !секретноеПоле(key) && безопасноеЗначение(s)) {
                 if (rootCommandType) result_.commandType=s;
                 else if (полеКоманды(key) || settingsItem)
@@ -208,13 +211,15 @@ private:
             return true;
         }
         if (c=='{') {
+            if (path == "settings" || path == "settings.account") result_.accountSettings.present = true;
             ++position_; whitespace();
             if (position_<input_.size() && input_[position_]=='}') { ++position_; return true; }
             while (position_<input_.size()) {
                 std::string child;
                 if (!string(child)) return false;
                 whitespace(); if (!consume(':')) return false;
-                if (!value(child,depth+1U,child=="command_type" && depth==0U,false,allowLog && !секретноеПоле(child))) return false;
+                const std::string childPath = path.empty() ? child : path + "." + child;
+                if (!value(child,depth+1U,child=="command_type" && depth==0U,false,allowLog && !секретноеПоле(child),childPath)) return false;
                 whitespace();
                 if (position_<input_.size() && input_[position_]=='}') { ++position_; return true; }
                 if (!consume(',')) return false;
@@ -227,7 +232,7 @@ private:
             if (position_<input_.size() && input_[position_]==']') { ++position_; return true; }
             while (position_<input_.size()) {
                 bool category=(key=="settings_requested" && !секретноеПоле(key));
-                if (!value(category ? key : "",depth+1U,false,category,allowLog && !секретноеПоле(key))) return false;
+                if (!value(category ? key : "",depth+1U,false,category,allowLog && !секретноеПоле(key),path)) return false;
                 whitespace();
                 if (position_<input_.size() && input_[position_]==']') { ++position_; return true; }
                 if (!consume(',')) return false;
@@ -245,6 +250,9 @@ private:
     CorLinkIncomingMessage& result_;
     std::size_t position_=0;
     std::size_t nodes_=0;
+    unsigned loginCount_=0;
+    unsigned nodeNameCount_=0;
+    unsigned passwordCount_=0;
 };
 } // namespace
 CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
@@ -254,6 +262,14 @@ CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
     if (!parser.parse()) return result;
     result.validJson=true;
     result.knownCommand=известнаяКоманда(result.commandType);
+    if (result.commandType == "set_settings")
+    {
+        result.accountSettings.valid = result.accountSettings.present &&
+            loginCount_ == 1U && nodeNameCount_ == 1U && passwordCount_ == 1U &&
+            !result.accountSettings.login.empty() && !result.accountSettings.nodeName.empty() &&
+            !result.accountSettings.password.empty() && result.accountSettings.login.size() <= 1024U &&
+            result.accountSettings.nodeName.size() <= 1024U && result.accountSettings.password.size() <= 1024U;
+    }
     if (result.commandType == "get_settings")
     {
         for (const auto& item : result.commands)
