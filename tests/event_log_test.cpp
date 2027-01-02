@@ -18,7 +18,7 @@ int main()
         log.record(chzdr::EventType::WsDisconnected, 7, 0);
         log.record(chzdr::EventType::WsDisconnected, 7, 0);
         const std::string deduplicated = log.toJson(1);
-        assert(deduplicated.find("\\\"p1\\\":1") != std::string::npos);
+        assert(deduplicated.find("\"p1\":1") != std::string::npos);
         assert(log.size()==2);
         for(unsigned i=0;i<205;++i)
             log.record(chzdr::EventType::WsConnected,0,static_cast<std::uint16_t>(i));
