@@ -16,6 +16,15 @@ int main()
     require(settings.commands.size()==4U,"массив категорий и вложенные команды должны извлекаться");
     require(settings.commands[0].second=="network" && settings.commands[1].second=="system",
             "категории settings_requested должны извлекаться из массива");
+    const auto accountSettings=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"get_settings","settings_requested":["account"]})");
+    require(accountSettings.validJson && accountSettings.requestsAccountSettings,
+            "запрос категории account должен распознаваться");
+    const auto networkSettings=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"get_settings","settings_requested":["network"]})");
+    require(networkSettings.validJson && !networkSettings.requestsAccountSettings,
+            "запрос категории network не должен запускать ответ account");
+
     const auto events=chzdr::dispatchCorLinkIncomingMessage(
         R"({"command_type":"get_events","params":{"filter":{"operation":"recent"}}})");
     require(events.validJson && events.knownCommand,"get_events должен распознаваться");
