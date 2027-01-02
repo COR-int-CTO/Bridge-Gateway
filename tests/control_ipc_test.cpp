@@ -39,6 +39,10 @@ int main()
             emptyPasswordReceived.store(request.password.empty());
             message = "данные приняты";
             return true;
+        },
+        [] {
+            return chzdr::ControlIpcAccountSnapshot{
+                "Подключено к COR-Link", "user@example.com", "TM-CP2B test node", true};
         });
     std::string error;
     require(server.start(&error), "IPC-сервер должен запускаться");
@@ -55,6 +59,14 @@ int main()
     const auto result = chzdr::queryControlStatus(socketPath);
     require(result.success, "IPC-клиент должен получать ответ");
     require(result.status == "готов", "IPC должен передавать состояние демона");
+
+    chzdr::ControlIpcAccountSnapshot account;
+    const auto accountResult = chzdr::queryControlAccount(account, socketPath);
+    require(accountResult.success, "IPC должен передавать снимок учётной записи");
+    require(account.status == "Подключено к COR-Link", "IPC должен передавать статус COR-Link");
+    require(account.email == "user@example.com", "IPC должен передавать email");
+    require(account.nodeName == "TM-CP2B test node", "IPC должен передавать имя узла");
+    require(account.configured, "IPC должен передавать признак настроенной учётной записи");
 
     chzdr::ControlIpcAuthRequest initialAuth{
         "user@example.com", "secret-pass", "TM-CP2B test node"};
