@@ -46,6 +46,18 @@ int main()
             "поля учётной записи должны извлекаться из settings.account");
     require(setAccount.commands.empty(),
             "поля учётной записи и пароль не должны попадать в журнал команд");
+    require(setAccount.sanitizedJson.find("\"password\":\"****\"") != std::string::npos &&
+            setAccount.sanitizedJson.find("secret-value") == std::string::npos &&
+            setAccount.sanitizedJson.find("operator@example.com") != std::string::npos,
+            "диагностический JSON должен сохранять структуру и логин, маскируя пароль");
+    const auto nestedSecrets=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"set_settings","settings":{"account":{"password":"p1","device_token":"t1","node_name":"Шлюз"}}})");
+    require(nestedSecrets.validJson &&
+            nestedSecrets.sanitizedJson.find("\"password\":\"****\"") != std::string::npos &&
+            nestedSecrets.sanitizedJson.find("\"device_token\":\"****\"") != std::string::npos &&
+            nestedSecrets.sanitizedJson.find("p1") == std::string::npos &&
+            nestedSecrets.sanitizedJson.find("t1") == std::string::npos,
+            "вложенные пароль и токен должны маскироваться в диагностическом JSON");
     const auto incompleteAccount=chzdr::dispatchCorLinkIncomingMessage(
         R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз","login":"operator@example.com"}}})");
     require(incompleteAccount.validJson && !incompleteAccount.accountSettings.valid,

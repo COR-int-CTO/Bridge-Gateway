@@ -34,6 +34,7 @@ struct CorLinkIncomingMessage
     bool requestsTestSettings = false;
     CorLinkAccountSettings accountSettings;
     std::string commandType;
+    std::string sanitizedJson;
     std::string parseError;
     std::vector<std::pair<std::string, std::string>> commands;
 };

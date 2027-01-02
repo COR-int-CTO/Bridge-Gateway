@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <utility>
+#include <vector>
 namespace chzdr
 {
 namespace
@@ -22,9 +24,12 @@ bool безопасноеЗначение(const std::string& s)
 bool секретноеПоле(std::string key)
 {
     for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return key.find("password") != std::string::npos || key.find("token") != std::string::npos ||
+    return key.find("password") != std::string::npos || key.find("passwd") != std::string::npos ||
+           key.find("passphrase") != std::string::npos || key.find("token") != std::string::npos ||
            key.find("secret") != std::string::npos || key.find("authorization") != std::string::npos ||
-           key.find("credential") != std::string::npos || key.find("private_key") != std::string::npos;
+           key.find("credential") != std::string::npos || key.find("private_key") != std::string::npos ||
+           key.find("api_key") != std::string::npos || key.find("access_key") != std::string::npos ||
+           key.find("refresh") != std::string::npos;
 }
 bool полеКоманды(const std::string& key)
 {
@@ -55,6 +60,13 @@ public:
         whitespace();
         if (position_ != input_.size()) return fail("после JSON обнаружены лишние данные");
         return true;
+    }
+    std::string sanitizedJson() const
+    {
+        std::string result(input_);
+        for (auto it = secretRanges_.rbegin(); it != secretRanges_.rend(); ++it)
+            result.replace(it->first, it->second - it->first, "\"****\"");
+        return result;
     }
     bool accountSettingsValid() const
     {
@@ -204,6 +216,14 @@ private:
     }
     bool value(const std::string& key, std::size_t depth, bool rootCommandType, bool settingsItem, bool allowLog, const std::string& path)
     {
+        whitespace();
+        const std::size_t valueStart = position_;
+        if (!valueImpl(key, depth, rootCommandType, settingsItem, allowLog, path)) return false;
+        if (секретноеПоле(key)) secretRanges_.emplace_back(valueStart, position_);
+        return true;
+    }
+    bool valueImpl(const std::string& key, std::size_t depth, bool rootCommandType, bool settingsItem, bool allowLog, const std::string& path)
+    {
         if (depth>ЛимитГлубина) return fail("превышена допустимая глубина JSON");
         if (++nodes_>ЛимитУзлы) return fail("превышено допустимое число элементов JSON");
         whitespace();
@@ -275,6 +295,7 @@ private:
     unsigned loginCount_=0;
     unsigned nodeNameCount_=0;
     unsigned passwordCount_=0;
+    std::vector<std::pair<std::size_t, std::size_t>> secretRanges_;
 };
 } // namespace
 CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
@@ -283,6 +304,7 @@ CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
     Parser parser(json,result);
     if (!parser.parse()) return result;
     result.validJson=true;
+    result.sanitizedJson = parser.sanitizedJson();
     result.knownCommand=известнаяКоманда(result.commandType);
     if (result.commandType == "set_settings")
     {

@@ -297,6 +297,8 @@ void CorLinkSession::workerLoop()
             {
                 const std::string type = incoming.commandType.empty()
                     ? "не указан" : incoming.commandType;
+                if (incoming.commandType == "set_settings")
+                    std::clog << "[COR-Link][ВХОД][JSON] " << incoming.sanitizedJson << std::endl;
                 if (incoming.knownCommand)
                     std::clog << "[COR-Link][ВХОД] тип сообщения: " << type << std::endl;
                 else
