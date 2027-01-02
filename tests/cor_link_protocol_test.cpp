@@ -99,9 +99,9 @@ int main()
 
     const std::string accountResponse = chzdr::buildAccountSettingsResponseJson(
         "user@example.com", "Шлюз \"CP2B\"\\ основной");
-    require(accountResponse.find("\\"account_login\\":\\"user@example.com\\"") != std::string::npos,
+    require(accountResponse.find("\"account_login\":\"user@example.com\"") != std::string::npos,
             "ответ должен использовать legacy поле account_login");
-    require(accountResponse.find("\\"node_name\\":\\"Шлюз \\\"CP2B\\\"\\\\ основной\\"") != std::string::npos,
+    require(accountResponse.find("\"node_name\":\"Шлюз \\\"CP2B\\\"\\\\ основной\"") != std::string::npos,
             "имя узла должно корректно экранироваться");
     require(accountResponse.find("password") == std::string::npos,
             "ответ настроек не должен содержать пароль");
