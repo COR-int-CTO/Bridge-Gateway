@@ -78,9 +78,7 @@ int main()
             "device_online должен использовать legacy command_type и UTC time");
 
     const auto command = chzdr::parseCorLinkIncomingMessage(
-        "{\\"command_type\\":\\"get_settings\\","
-        "\\"command\\":\\"network\\","
-        "\\"subcommand\\":\\"interfaces\\"}");
+        R"({"command_type":"get_settings","command":"network","subcommand":"interfaces"})");
     require(command.validJson, "входящее JSON-сообщение должно распознаваться");
     require(command.commandType == "get_settings",
             "тип входящей команды должен извлекаться");
