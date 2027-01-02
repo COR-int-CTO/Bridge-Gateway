@@ -2,9 +2,18 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace chzdr
 {
+
+struct CorLinkIncomingMessage
+{
+    bool validJson = false;
+    std::string commandType;
+    std::vector<std::pair<std::string, std::string>> commands;
+};
 
 struct CorLinkAuthResponse
 {
@@ -41,6 +50,9 @@ std::string buildTokenAuthJson(
     const std::string& deviceToken,
     const std::string& password,
     const std::string& nodeName);
+
+// Извлекает тип сообщения, команды и субкоманды для безопасного журналирования.
+CorLinkIncomingMessage parseCorLinkIncomingMessage(const std::string& json);
 
 // Разбирает auth response. Успехом считается только cloud_status=authenticated.
 CorLinkAuthResponse parseCorLinkAuthResponse(const std::string& json);
