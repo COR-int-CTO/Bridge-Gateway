@@ -306,6 +306,14 @@ void CorLinkSession::workerLoop()
                           << incoming.parseError << std::endl;
             }
 
+            if (incoming.validJson && incoming.requestsAccountSettings &&
+                incoming.commandType == "get_settings" && activeClient != nullptr)
+            {
+                const std::string settings = buildAccountSettingsResponseJson(
+                    account.email, account.nodeName);
+                (void)activeClient->sendText(settings);
+            }
+
             CorLinkAuthResponse response = parseCorLinkAuthResponse(message);
             AuthResponseWiper responseWiper{response};
             if (!response.valid) return;
