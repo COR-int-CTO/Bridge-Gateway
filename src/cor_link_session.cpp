@@ -265,6 +265,14 @@ void CorLinkSession::workerLoop()
             else if (state == WssState::Connected)
             {
                 setStatus("Авторизация COR-Link");
+                if (initialAuth && (activeClient == nullptr || !activeClient->tlsVerified()))
+                {
+                    authError = "Передача пароля запрещена: проверка TLS-соединения не подтверждена";
+                    authRejected = true;
+                    if (activeClient) activeClient->stop();
+                    return;
+                }
+
                 std::string authJson = initialAuth
                     ? buildInitialAuthJson(deviceId_, account.email, password, account.nodeName)
                     : buildTokenAuthJson(account.email, token, "", account.nodeName);
