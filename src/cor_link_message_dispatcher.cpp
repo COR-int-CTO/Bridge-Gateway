@@ -2,6 +2,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -64,7 +65,17 @@ public:
     std::string sanitizedJson() const
     {
         std::string result(input_);
-        for (auto it = secretRanges_.rbegin(); it != secretRanges_.rend(); ++it)
+        auto ranges = secretRanges_;
+        std::sort(ranges.begin(), ranges.end());
+        std::vector<std::pair<std::size_t, std::size_t>> merged;
+        for (const auto& range : ranges)
+        {
+            if (!merged.empty() && range.first <= merged.back().second)
+                merged.back().second = std::max(merged.back().second, range.second);
+            else
+                merged.push_back(range);
+        }
+        for (auto it = merged.rbegin(); it != merged.rend(); ++it)
             result.replace(it->first, it->second - it->first, "\"****\"");
         return result;
     }
