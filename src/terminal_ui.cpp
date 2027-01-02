@@ -282,7 +282,18 @@ void drawDiagnostics(const UiSnapshot& info)
     refresh();
 }
 
-void wipeSecret(std::string& value);
+// Перезаписывает содержимое строки перед освобождением её логической длины.
+void wipeSecret(std::string& value)
+{
+    volatile unsigned char* data =
+        reinterpret_cast<volatile unsigned char*>(value.data());
+    const std::size_t length = value.size();
+    for (std::size_t i = 0; i < length; ++i)
+    {
+        data[i] = 0;
+    }
+    value.clear();
+}
 
 void drawAccount(const ControlIpcAccountSnapshot& account, int selected,
                  const std::string& password, const std::string& notice = {})
