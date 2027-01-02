@@ -335,6 +335,23 @@ std::string buildAccountSettingsResponseJson(const std::string& login, const std
     return json;
 }
 
+std::string buildTestSettingsResponseJson(const std::string& nodeName)
+{
+    return "{\"command_type\":\"settings_response\",\"category\":\"test\",\"data\":{\"node_name\":\"" +
+           escapeJson(nodeName) + "\",\"model_id\":10}}";
+}
+
+std::string buildSetSettingsAckJson(const std::string& category)
+{
+    return "{\"command_type\":\"set_settings_ack\",\"status\":\"ok\",\"category\":\"" +
+           escapeJson(category) + "\"}";
+}
+
+std::string buildSettingsErrorJson(const std::string& message)
+{
+    return "{\"status\":\"error\",\"message\":\"" + escapeJson(message) + "\"}";
+}
+
 std::string buildDeviceOnlineJson(const std::string& utcTimestamp)
 {
     return "{\"command_type\":\"device_online\",\"time\":\"" +

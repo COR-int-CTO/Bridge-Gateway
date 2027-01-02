@@ -106,6 +106,17 @@ int main()
     require(accountResponse.find("password") == std::string::npos,
             "ответ настроек не должен содержать пароль");
 
+    const std::string testResponse = chzdr::buildTestSettingsResponseJson("Шлюз \"CP2B\"");
+    require(testResponse ==
+                "{\"command_type\":\"settings_response\",\"category\":\"test\",\"data\":{\"node_name\":\"Шлюз \\\"CP2B\\\"\",\"model_id\":10}}",
+            "ответ категории test должен содержать node_name и model_id=10");
+    require(chzdr::buildSetSettingsAckJson("account") ==
+                "{\"command_type\":\"set_settings_ack\",\"status\":\"ok\",\"category\":\"account\"}",
+            "успешное изменение node_name должно подтверждаться legacy ACK");
+    require(chzdr::buildSettingsErrorJson("ошибка") ==
+                "{\"status\":\"error\",\"message\":\"ошибка\"}",
+            "ошибка сохранения должна формироваться в JSON");
+
     const auto malformedCommand = chzdr::parseCorLinkIncomingMessage("ping");
     require(!malformedCommand.validJson,
             "текстовый ping не должен считаться JSON-командой");

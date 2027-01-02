@@ -21,6 +21,7 @@ struct CorLinkAccountSettings
 
     bool present = false;
     bool valid = false;
+    bool nodeNameOnly = false;
     std::string login;
     std::string nodeName;
     std::string password;
@@ -30,6 +31,7 @@ struct CorLinkIncomingMessage
     bool validJson = false;
     bool knownCommand = false;
     bool requestsAccountSettings = false;
+    bool requestsTestSettings = false;
     CorLinkAccountSettings accountSettings;
     std::string commandType;
     std::string parseError;

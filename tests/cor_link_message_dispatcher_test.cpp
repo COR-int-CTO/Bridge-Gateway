@@ -22,8 +22,19 @@ int main()
             "запрос категории account должен распознаваться");
     const auto networkSettings=chzdr::dispatchCorLinkIncomingMessage(
         R"({"command_type":"get_settings","settings_requested":["network"]})");
-    require(networkSettings.validJson && !networkSettings.requestsAccountSettings,
-            "запрос категории network не должен запускать ответ account");
+    require(networkSettings.validJson && !networkSettings.requestsAccountSettings &&
+            !networkSettings.requestsTestSettings,
+            "запрос категории network не должен запускать ответы account или test");
+    const auto testSettings=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"get_settings","settings_requested":["test"]})");
+    require(testSettings.validJson && testSettings.requestsTestSettings,
+            "запрос категории test должен распознаваться");
+    const auto nodeNameUpdate=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"set_settings","settings":{"account":{"node_name":"Новое имя шлюза"}}})");
+    require(nodeNameUpdate.validJson && nodeNameUpdate.accountSettings.nodeNameOnly &&
+            !nodeNameUpdate.accountSettings.valid &&
+            nodeNameUpdate.accountSettings.nodeName=="Новое имя шлюза",
+            "команда изменения только node_name должна приниматься отдельно от смены учётной записи");
 
     const auto setAccount=chzdr::dispatchCorLinkIncomingMessage(
         R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз CP2B","login":"operator@example.com","password":"secret-value"}}})");

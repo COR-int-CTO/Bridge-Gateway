@@ -57,6 +57,13 @@ std::string buildAccountSettingsResponseJson(
     const std::string& login,
     const std::string& nodeName);
 
+// Формирует ответ категории test с фиксированным идентификатором модели.
+std::string buildTestSettingsResponseJson(const std::string& nodeName);
+
+// Подтверждает успешное сохранение настроек или сообщает об ошибке.
+std::string buildSetSettingsAckJson(const std::string& category);
+std::string buildSettingsErrorJson(const std::string& message);
+
 // Формирует событие присутствия после подтверждённой авторизации.
 std::string buildDeviceOnlineJson(const std::string& utcTimestamp);
 

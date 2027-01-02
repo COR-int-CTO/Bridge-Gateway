@@ -63,6 +63,11 @@ public:
             !result_.accountSettings.password.empty() && result_.accountSettings.login.size() <= 1024U &&
             result_.accountSettings.nodeName.size() <= 1024U && result_.accountSettings.password.size() <= 1024U;
     }
+    bool nodeNameUpdateValid() const
+    {
+        return loginCount_ == 0U && nodeNameCount_ == 1U && passwordCount_ == 0U &&
+            !result_.accountSettings.nodeName.empty() && result_.accountSettings.nodeName.size() <= 1024U;
+    }
 private:
     bool fail(const char* text)
     {
@@ -272,16 +277,16 @@ CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
     if (result.commandType == "set_settings")
     {
         result.accountSettings.valid = result.accountSettings.present && parser.accountSettingsValid();
+        result.accountSettings.nodeNameOnly = result.accountSettings.present && parser.nodeNameUpdateValid();
     }
     if (result.commandType == "get_settings")
     {
         for (const auto& item : result.commands)
         {
             if (item.first == "settings_requested" && item.second == "account")
-            {
                 result.requestsAccountSettings = true;
-                break;
-            }
+            if (item.first == "settings_requested" && item.second == "test")
+                result.requestsTestSettings = true;
         }
     }
     return result;

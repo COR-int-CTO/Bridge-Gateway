@@ -314,17 +314,62 @@ void CorLinkSession::workerLoop()
                           << incoming.parseError << std::endl;
             }
 
-            if (authenticated && incoming.validJson && incoming.requestsAccountSettings &&
-                incoming.commandType == "get_settings" && activeClient != nullptr)
+            if (authenticated && incoming.validJson && incoming.commandType == "get_settings" &&
+                activeClient != nullptr &&
+                (incoming.requestsAccountSettings || incoming.requestsTestSettings))
             {
                 CorLinkAccount committedAccount;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
                     committedAccount = accountSnapshot_;
                 }
-                const std::string settings = buildAccountSettingsResponseJson(
-                    committedAccount.email, committedAccount.nodeName);
-                (void)activeClient->sendText(settings);
+                if (incoming.requestsAccountSettings)
+                {
+                    const std::string settings = buildAccountSettingsResponseJson(
+                        committedAccount.email, committedAccount.nodeName);
+                    if (!activeClient->sendText(settings))
+                        std::clog << "[COR-Link][ОШИБКА] не удалось отправить настройки учётной записи" << std::endl;
+                }
+                if (incoming.requestsTestSettings)
+                {
+                    const std::string settings = buildTestSettingsResponseJson(committedAccount.nodeName);
+                    if (!activeClient->sendText(settings))
+                        std::clog << "[COR-Link][ОШИБКА] не удалось отправить ответ категории test" << std::endl;
+                }
+            }
+
+            // Удалённая смена node_name не меняет учётную запись или device token.
+            // Сначала атомарно сохраняем новую конфигурацию, затем отправляем ACK.
+            if (authenticated && incoming.validJson && incoming.commandType == "set_settings" &&
+                incoming.accountSettings.nodeNameOnly && activeClient != nullptr)
+            {
+                CorLinkAccount updatedAccount = account;
+                updatedAccount.nodeName = incoming.accountSettings.nodeName;
+                std::string storeError;
+                if (accountStore_.save(updatedAccount, &storeError))
+                {
+                    account = updatedAccount;
+                    savedAccount = updatedAccount;
+                    haveSavedAccount = true;
+                    {
+                        std::lock_guard<std::mutex> lock(mutex_);
+                        accountSnapshot_ = updatedAccount;
+                        accountConfigured_ = true;
+                    }
+                    const std::string ack = buildSetSettingsAckJson("account");
+                    if (!activeClient->sendText(ack))
+                        std::clog << "[COR-Link][ОШИБКА] node_name сохранён, но ACK не поставлен в очередь WSS" << std::endl;
+                    else
+                        std::clog << "[COR-Link][НАСТРОЙКИ] node_name успешно обновлён" << std::endl;
+                }
+                else
+                {
+                    const std::string error = buildSettingsErrorJson(
+                        "Не удалось сохранить node_name: " + storeError);
+                    (void)activeClient->sendText(error);
+                    std::clog << "[COR-Link][ОШИБКА] не удалось сохранить node_name: "
+                              << storeError << std::endl;
+                }
             }
 
             CorLinkAuthResponse response = parseCorLinkAuthResponse(message);
