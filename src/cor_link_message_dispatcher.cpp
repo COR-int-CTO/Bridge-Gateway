@@ -376,10 +376,10 @@ CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
             if (colon != std::string::npos)
             {
                 std::size_t pos = colon + 1U;
-                while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\\t')) ++pos;
+                while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
                 std::size_t value = 0;
                 bool found = false;
-                while (pos < json.size() && json[pos] >= '0' && json[pos] <= '9')
+                while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
                 {
                     found = true;
                     value = std::min<std::size_t>(200U, value * 10U + static_cast<unsigned>(json[pos] - '0'));
