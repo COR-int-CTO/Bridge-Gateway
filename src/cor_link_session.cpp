@@ -430,13 +430,13 @@ void CorLinkSession::workerLoop()
             else
             {
                 secureWipe(password);
-                if (!token.empty() && haveSavedAccount)
+                if (haveSavedAccount)
                 {
                     account = savedAccount;
                     std::lock_guard<std::mutex> lock(mutex_);
                     accountSnapshot_ = savedAccount;
                     accountConfigured_ = true;
-                    tokenAvailable_ = true;
+                    tokenAvailable_ = !token.empty();
                 }
                 if (initialAuth && !token.empty()) initialAuth = false;
                 if (token.empty())
