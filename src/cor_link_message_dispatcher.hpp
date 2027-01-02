@@ -8,6 +8,7 @@ struct CorLinkIncomingMessage
 {
     bool validJson = false;
     bool knownCommand = false;
+    bool requestsAccountSettings = false;
     std::string commandType;
     std::string parseError;
     std::vector<std::pair<std::string, std::string>> commands;
