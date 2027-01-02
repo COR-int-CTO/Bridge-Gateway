@@ -1,0 +1,100 @@
+#include "cor_link_protocol.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+namespace
+{
+
+void require(bool condition, const char* message)
+{
+    if (!condition)
+    {
+        std::cerr << "ОШИБКА: " << message << std::endl;
+        std::exit(EXIT_FAILURE);
+    }
+}
+
+} // namespace
+
+int main()
+{
+    const std::string initial = chzdr::buildInitialAuthJson(
+        "4771d81d18d954bd",
+        "operator@example.com",
+        "pa\"ss\\word",
+        "Шлюз CP2B");
+
+    require(initial.find("\"email\":\"operator@example.com\"") != std::string::npos,
+            "первичная авторизация должна содержать email");
+    require(initial.find("\"password\":\"pa\\\"ss\\\\word\"") != std::string::npos,
+            "спецсимволы пароля должны экранироваться в JSON");
+    require(initial.find("\"token\":\"\"") != std::string::npos,
+            "первичная авторизация должна передавать пустой token");
+
+    require(initial.find("\"device_id\"") == std::string::npos,
+            "device_id не должен передаваться в JSON");
+    require(chzdr::buildLegacyWssPath("4771d81d18d954bd") ==
+                "/dev-modbus/devices?session_id=4771d81d18d954bd",
+            "device_id должен передаваться в URL как session_id");
+
+    const std::string reconnect = chzdr::buildTokenAuthJson(
+        "operator@example.com", "opaque-device-token", "", "Шлюз CP2B");
+    require(reconnect.find("\"token\":\"opaque-device-token\"") != std::string::npos,
+            "legacy повторная авторизация должна содержать device token");
+    require(reconnect.find("\"email\":\"operator@example.com\"") != std::string::npos,
+            "legacy JSON должен содержать email");
+    require(reconnect.find("\"password\":\"\"") != std::string::npos,
+            "повторная авторизация должна передавать пустой пароль");
+    require(reconnect.find("\"node_name\":\"Шлюз CP2B\"") != std::string::npos,
+            "legacy JSON должен содержать node_name");
+
+    const auto success = chzdr::parseCorLinkAuthResponse(
+        "{\"command_type\":\"auth_response\","
+        "\"cloud_status\":\"authenticated\","
+        "\"session_token\":\"4771d81d18d954bd\","
+        "\"token\":\"new-device-token\",\"expires\":1800000000}");
+
+    require(success.valid, "корректный auth response должен разбираться");
+    require(success.authenticated, "authenticated должен считаться успешной авторизацией");
+    require(success.deviceToken == "new-device-token",
+            "device token должен извлекаться отдельно от session_token");
+    require(success.sessionId == "4771d81d18d954bd",
+            "session_token должен разбираться как идентификатор сессии");
+    require(success.tokenExpires == 1800000000,
+            "expires должен извлекаться как Unix timestamp");
+
+    const auto rejected = chzdr::parseCorLinkAuthResponse(
+        "{\"cloud_status\":\"authentication_failed\","
+        "\"code\":\"INVALID_ACCESS_TOKEN\"}");
+    require(rejected.valid, "ошибка авторизации должна разбираться");
+    require(!rejected.authenticated, "authentication_failed не должен считаться успехом");
+    require(rejected.errorCode == "INVALID_ACCESS_TOKEN",
+            "код ошибки должен сохраняться для диагностики");
+
+    require(chzdr::buildDeviceOnlineJson("2027-01-01T12:34:56Z") ==
+                "{\"command_type\":\"device_online\",\"time\":\"2027-01-01T12:34:56Z\"}",
+            "device_online должен использовать legacy command_type и UTC time");
+
+    const auto command = chzdr::parseCorLinkIncomingMessage(
+        R"({"command_type":"get_settings","command":"network","subcommand":"interfaces"})");
+    require(command.validJson, "входящее JSON-сообщение должно распознаваться");
+    require(command.commandType == "get_settings",
+            "тип входящей команды должен извлекаться");
+    require(command.commands.size() == 2,
+            "команда и субкоманда должны извлекаться для журнала");
+    require(command.commands[0].second == "network" &&
+            command.commands[1].second == "interfaces",
+            "значения команды и субкоманды должны сохраняться");
+
+    const auto malformedCommand = chzdr::parseCorLinkIncomingMessage("ping");
+    require(!malformedCommand.validJson,
+            "текстовый ping не должен считаться JSON-командой");
+
+    const auto malformed = chzdr::parseCorLinkAuthResponse("not-json");
+    require(!malformed.valid, "некорректный JSON должен отклоняться");
+
+    std::cout << "Тесты протокола авторизации COR-Link пройдены." << std::endl;
+    return EXIT_SUCCESS;
+}
