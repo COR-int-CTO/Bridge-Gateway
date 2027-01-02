@@ -322,7 +322,12 @@ void drawAccount(const ControlIpcAccountSnapshot& account, int selected,
     const int passwordColor = selected == 2 ? kColorSelected : kColorBase;
     attron(COLOR_PAIR(passwordColor) | (selected == 2 ? A_BOLD : 0));
     addText(15, 5, "%s Новый пароль: %-48s", selected == 2 ? ">" : " ",
-            password.empty() ? "<пусто — использовать сохранённый token>" : "********");
+            password.empty()
+                ? (account.status.find("Требуется пароль") != std::string::npos ||
+                   account.status.find("Не настроено") != std::string::npos
+                       ? "<пусто — требуется пароль для входа>"
+                       : "<пусто — использовать сохранённый token>")
+                : "********");
     attroff(A_BOLD);
 
     attron(COLOR_PAIR(kColorHeader));
@@ -356,7 +361,8 @@ bool editAccountField(const char* label, int row, std::string& value, bool maske
         const int keyType = get_wch(&input);
         if (keyType == ERR) continue;
         if (keyType == OK && input == 27) { curs_set(0); return false; }
-        if (keyType == OK && (input == L'\n' || input == L'\r')) { curs_set(0); return true; }
+        if ((keyType == OK && (input == L'\n' || input == L'\r')) ||
+            (keyType == KEY_CODE_YES && input == KEY_ENTER)) { curs_set(0); return true; }
         if ((keyType == KEY_CODE_YES && input == KEY_BACKSPACE) ||
             (keyType == OK && (input == 127 || input == 8)))
         {
