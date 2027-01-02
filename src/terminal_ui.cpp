@@ -282,7 +282,9 @@ void drawDiagnostics(const UiSnapshot& info)
     refresh();
 }
 
-void wipeSecret(std::string& value);\n\nvoid drawAccount(const ControlIpcAccountSnapshot& account, int selected,
+void wipeSecret(std::string& value);
+
+void drawAccount(const ControlIpcAccountSnapshot& account, int selected,
                  const std::string& password, const std::string& notice = {})
 {
     drawFrame("УЧЁТНАЯ ЗАПИСЬ COR-LINK");
@@ -342,7 +344,10 @@ void wipeSecret(std::string& value);\n\nvoid drawAccount(const ControlIpcAccount
 bool editAccountField(const char* label, int row, std::string& value, bool masked)
 {
     addText(row, 4, "%s", label);
-    move(row + 1, 4);
+    mvhline(row + 1, 4, ' ', std::max(1, COLS - 8));
+    if (masked) { for (std::size_t i = 0; i < value.size(); ++i) addch('*'); }
+    else addText(row + 1, 4, "%s", value.c_str());
+    move(row + 1, std::min(COLS - 2, 4 + static_cast<int>(value.size())));
     curs_set(1);
     refresh();
     std::vector<int> widths;
@@ -352,7 +357,8 @@ bool editAccountField(const char* label, int row, std::string& value, bool maske
         const int keyType = get_wch(&input);
         if (keyType == ERR) continue;
         if (keyType == OK && input == 27) { curs_set(0); return false; }
-        if (keyType == OK && (input == L'\\n' || input == L'\\r')) { curs_set(0); return true; }
+        if (keyType == OK && (input == L'
+' || input == L'')) { curs_set(0); return true; }
         if ((keyType == KEY_CODE_YES && input == KEY_BACKSPACE) ||
             (keyType == OK && (input == 127 || input == 8)))
         {
