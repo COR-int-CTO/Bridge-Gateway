@@ -77,6 +77,23 @@ int main()
                 "{\"command_type\":\"device_online\",\"time\":\"2027-01-01T12:34:56Z\"}",
             "device_online должен использовать legacy command_type и UTC time");
 
+    const auto command = chzdr::parseCorLinkIncomingMessage(
+        "{\\"command_type\\":\\"get_settings\\","
+        "\\"command\\":\\"network\\","
+        "\\"subcommand\\":\\"interfaces\\"}");
+    require(command.validJson, "входящее JSON-сообщение должно распознаваться");
+    require(command.commandType == "get_settings",
+            "тип входящей команды должен извлекаться");
+    require(command.commands.size() == 2,
+            "команда и субкоманда должны извлекаться для журнала");
+    require(command.commands[0].second == "network" &&
+            command.commands[1].second == "interfaces",
+            "значения команды и субкоманды должны сохраняться");
+
+    const auto malformedCommand = chzdr::parseCorLinkIncomingMessage("ping");
+    require(!malformedCommand.validJson,
+            "текстовый ping не должен считаться JSON-командой");
+
     const auto malformed = chzdr::parseCorLinkAuthResponse("not-json");
     require(!malformed.valid, "некорректный JSON должен отклоняться");
 
