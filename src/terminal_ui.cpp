@@ -357,8 +357,7 @@ bool editAccountField(const char* label, int row, std::string& value, bool maske
         const int keyType = get_wch(&input);
         if (keyType == ERR) continue;
         if (keyType == OK && input == 27) { curs_set(0); return false; }
-        if (keyType == OK && (input == L'
-' || input == L'')) { curs_set(0); return true; }
+        if (keyType == OK && (input == L'\n' || input == L'\r')) { curs_set(0); return true; }
         if ((keyType == KEY_CODE_YES && input == KEY_BACKSPACE) ||
             (keyType == OK && (input == 127 || input == 8)))
         {
