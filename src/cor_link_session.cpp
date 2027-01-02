@@ -339,6 +339,20 @@ void CorLinkSession::workerLoop()
                 }
             }
 
+            if (authenticated && incoming.validJson && incoming.commandType == "set_settings" &&
+                !incoming.accountSettings.nodeNameOnly && !incoming.accountSettings.valid)
+            {
+                std::clog << "[COR-Link][НАСТРОЙКИ][ОТКАЗ] set_settings не содержит поддерживаемого набора полей"
+                          << " (settings=" << (incoming.accountSettings.present ? "есть" : "нет")
+                          << ", login=" << (incoming.accountSettings.login.empty() ? "нет" : "есть")
+                          << ", node_name=" << (incoming.accountSettings.nodeName.empty() ? "нет" : "есть")
+                          << ", password=" << (incoming.accountSettings.password.empty() ? "нет" : "есть")
+                          << ")" << std::endl;
+                if (activeClient != nullptr)
+                    (void)activeClient->sendText(buildSettingsErrorJson(
+                        "Команда set_settings содержит неподдерживаемые или неполные поля"));
+            }
+
             // Удалённая смена node_name не меняет учётную запись или device token.
             // Сначала атомарно сохраняем новую конфигурацию, затем отправляем ACK.
             if (authenticated && incoming.validJson && incoming.commandType == "set_settings" &&

@@ -60,6 +60,18 @@ int main()
     require(rootNodeName.validJson && rootNodeName.accountSettings.nodeNameOnly &&
             rootNodeName.accountSettings.nodeName=="Новое имя",
             "node_name на уровне settings должен распознаваться");
+    const auto flatAccount=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"set_settings","settings":{"account_login":"new@example.com","password":"secret","node_name":"Шлюз"}})");
+    require(flatAccount.validJson && flatAccount.accountSettings.valid &&
+            flatAccount.accountSettings.login=="new@example.com" &&
+            flatAccount.accountSettings.password=="secret" &&
+            flatAccount.accountSettings.nodeName=="Шлюз",
+            "поля account_login, password и node_name на уровне settings должны распознаваться");
+    const auto flatLogin=chzdr::dispatchCorLinkIncomingMessage(
+        R"({"command_type":"set_settings","settings":{"login":"new@example.com","password":"secret"}})");
+    require(flatLogin.validJson && flatLogin.accountSettings.valid &&
+            flatLogin.accountSettings.login=="new@example.com",
+            "поля login и password на уровне settings должны распознаваться");
     const auto duplicatePassword=chzdr::dispatchCorLinkIncomingMessage(
         R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз","login":"operator@example.com","password":"one","password":"two"}}})");
     require(!duplicatePassword.validJson,

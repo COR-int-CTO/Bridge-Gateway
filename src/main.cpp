@@ -35,9 +35,9 @@ namespace
 std::string dataDirectory()
 {
     const char* configured = std::getenv("CHZDR_DATA_DIR");
-    if (configured != nullptr && configured[0] != '\\0') return configured;
+    if (configured != nullptr && configured[0] != '\0') return configured;
     const char* home = std::getenv("HOME");
-    if (home != nullptr && home[0] != '\\0') return std::string(home) + "/.chzdr-bridge";
+    if (home != nullptr && home[0] != '\0') return std::string(home) + "/.chzdr-bridge";
     return "/var/lib/chzdr-bridge";
 }
 } // namespace

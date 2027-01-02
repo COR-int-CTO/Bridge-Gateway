@@ -212,9 +212,19 @@ private:
         if (c=='"') {
             std::string s;
             if (!string(s)) return false;
-            if (path == "settings.account.login") { if (++loginCount_ != 1U) return fail("повторяется поле login учётной записи"); result_.accountSettings.login = s; }
-            else if (path == "settings.account.node_name" || path == "settings.node_name") { if (++nodeNameCount_ != 1U) return fail("повторяется поле node_name учётной записи"); result_.accountSettings.nodeName = s; }
-            else if (path == "settings.account.password") { if (++passwordCount_ != 1U) return fail("повторяется поле password учётной записи"); result_.accountSettings.password = s; }
+            if (path == "settings.account.login" || path == "settings.login" ||
+                path == "settings.account.account_login" || path == "settings.account_login") {
+                if (++loginCount_ != 1U) return fail("повторяется поле login учётной записи");
+                result_.accountSettings.login = s;
+            }
+            else if (path == "settings.account.node_name" || path == "settings.node_name") {
+                if (++nodeNameCount_ != 1U) return fail("повторяется поле node_name учётной записи");
+                result_.accountSettings.nodeName = s;
+            }
+            else if (path == "settings.account.password" || path == "settings.password") {
+                if (++passwordCount_ != 1U) return fail("повторяется поле password учётной записи");
+                result_.accountSettings.password = s;
+            }
             if (allowLog && !секретноеПоле(key) && безопасноеЗначение(s)) {
                 if (rootCommandType) result_.commandType=s;
                 else if (полеКоманды(key) || settingsItem)
