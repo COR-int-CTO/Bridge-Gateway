@@ -6,6 +6,19 @@ namespace chzdr
 {
 struct CorLinkAccountSettings
 {
+    CorLinkAccountSettings() = default;
+    CorLinkAccountSettings(const CorLinkAccountSettings&) = delete;
+    CorLinkAccountSettings& operator=(const CorLinkAccountSettings&) = delete;
+    CorLinkAccountSettings(CorLinkAccountSettings&&) noexcept = default;
+    CorLinkAccountSettings& operator=(CorLinkAccountSettings&&) noexcept = default;
+
+    ~CorLinkAccountSettings()
+    {
+        volatile char* data = password.empty() ? nullptr : &password[0];
+        for (std::size_t i = 0; i < password.size(); ++i) data[i] = 0;
+        password.clear();
+    }
+
     bool present = false;
     bool valid = false;
     std::string login;
