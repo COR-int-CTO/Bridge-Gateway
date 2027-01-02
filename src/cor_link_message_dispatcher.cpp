@@ -367,6 +367,28 @@ CorLinkIncomingMessage dispatchCorLinkIncomingMessage(const std::string& json)
         result.accountSettings.valid = result.accountSettings.present && parser.accountSettingsValid();
         result.accountSettings.nodeNameOnly = result.accountSettings.present && parser.nodeNameUpdateValid();
     }
+    if (result.commandType == "get_events")
+    {
+        const std::string::size_type key = json.find("\\\"count\\\"");
+        if (key != std::string::npos)
+        {
+            const auto colon = json.find(':', key);
+            if (colon != std::string::npos)
+            {
+                std::size_t pos = colon + 1U;
+                while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\\t')) ++pos;
+                std::size_t value = 0;
+                bool found = false;
+                while (pos < json.size() && json[pos] >= '0' && json[pos] <= '9')
+                {
+                    found = true;
+                    value = std::min<std::size_t>(200U, value * 10U + static_cast<unsigned>(json[pos] - '0'));
+                    ++pos;
+                }
+                if (found) result.eventCount = value;
+            }
+        }
+    }
     if (result.commandType == "get_settings")
     {
         for (const auto& item : result.commands)

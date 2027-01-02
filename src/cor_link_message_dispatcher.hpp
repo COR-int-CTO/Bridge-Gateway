@@ -32,6 +32,7 @@ struct CorLinkIncomingMessage
     bool knownCommand = false;
     bool requestsAccountSettings = false;
     bool requestsTestSettings = false;
+    std::size_t eventCount = 0;
     CorLinkAccountSettings accountSettings;
     std::string commandType;
     std::string sanitizedJson;

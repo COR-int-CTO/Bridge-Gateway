@@ -24,7 +24,7 @@ pkg_check_modules(LIBWEBSOCKETS REQUIRED IMPORTED_TARGET libwebsockets)
 add_executable(chzdr-bridge
     src/main.cpp src/device_identity.cpp src/cor_link_protocol.cpp src/cor_link_message_dispatcher.cpp
     src/cor_link_wss.cpp src/cor_link_token_store.cpp src/cor_link_account_store.cpp
-    src/cor_link_session.cpp src/control_ipc.cpp)
+    src/cor_link_session.cpp src/control_ipc.cpp src/event_log.cpp)
 target_compile_features(chzdr-bridge PRIVATE cxx_std_17)
 target_compile_definitions(chzdr-bridge PRIVATE
     CHZDR_BUILD_VERSION="${CHZDR_BUILD_VERSION}"
@@ -54,6 +54,12 @@ endif()
 option(CHZDR_BUILD_TESTS "Собирать модульные тесты" OFF)
 if(CHZDR_BUILD_TESTS)
     enable_testing()
+    add_executable(event-log-test tests/event_log_test.cpp src/event_log.cpp)
+    target_include_directories(event-log-test PRIVATE src)
+    target_compile_features(event-log-test PRIVATE cxx_std_17)
+    target_compile_options(event-log-test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME event-log COMMAND event-log-test)
+
     add_executable(device-identity-test tests/device_identity_test.cpp src/device_identity.cpp)
     target_include_directories(device-identity-test PRIVATE src)
     target_compile_features(device-identity-test PRIVATE cxx_std_17)

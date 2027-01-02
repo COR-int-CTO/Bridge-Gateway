@@ -1,6 +1,7 @@
 #include "cor_link_session.hpp"
 
 #include "cor_link_protocol.hpp"
+#include "event_log.hpp"
 
 #include <algorithm>
 #include <ctime>
@@ -46,7 +47,8 @@ CorLinkSession::CorLinkSession(std::string deviceId, std::string dataDirectory)
     : deviceId_(std::move(deviceId)),
       dataDirectory_(std::move(dataDirectory)),
       accountStore_(dataDirectory_),
-      tokenStore_(dataDirectory_)
+      tokenStore_(dataDirectory_),
+      eventLog_(dataDirectory_)
 {
 }
 
@@ -68,6 +70,7 @@ bool CorLinkSession::start(std::string* error)
         if (error) *error = "Не задан device_id или каталог данных COR-Link";
         return false;
     }
+    if (!eventLog_.initialize(error)) return false;
     stopping_ = false;
     started_ = true;
     worker_ = std::thread(&CorLinkSession::workerLoop, this);
@@ -265,6 +268,7 @@ void CorLinkSession::workerLoop()
                 setStatus("Подключение к COR-Link");
             else if (state == WssState::Connected)
             {
+                eventLog_.record(EventType::WsConnected);
                 setStatus("Авторизация COR-Link");
                 if (initialAuth && (activeClient == nullptr || !activeClient->tlsVerified()))
                 {
@@ -285,13 +289,18 @@ void CorLinkSession::workerLoop()
                 }
                 secureWipe(authJson);
             }
-            else if (state == WssState::Error)
+            else if (state == WssState::Error) {
+                eventLog_.record(EventType::WsError, 0, 0);
                 setStatus("Нет связи с COR-Link: " + detail);
-            else if (state == WssState::Disconnected && !detail.empty())
-                setStatus("Переподключение: " + detail);
+            }
+            else if (state == WssState::Disconnected) {
+                eventLog_.record(EventType::WsDisconnected, 0, 0);
+                if (!detail.empty()) setStatus("Переподключение: " + detail);
+            }
         };
 
         callbacks.onMessage = [&](const std::string& message) {
+            eventLog_.markWsReceive();
             const CorLinkIncomingMessage incoming = dispatchCorLinkIncomingMessage(message);
             if (incoming.validJson)
             {
@@ -315,6 +324,15 @@ void CorLinkSession::workerLoop()
             {
                 std::clog << "[COR-Link][ВХОД] JSON-сообщение отклонено: "
                           << incoming.parseError << std::endl;
+            }
+
+            if (authenticated && incoming.validJson && incoming.commandType == "get_events" &&
+                activeClient != nullptr)
+            {
+                const std::size_t count = incoming.eventCount == 0 ? 16U : incoming.eventCount;
+                const std::string events = eventLog_.toJson(count);
+                if (!activeClient->sendText(events))
+                    std::clog << "[COR-Link][ОШИБКА] не удалось отправить журнал событий" << std::endl;
             }
 
             if (authenticated && incoming.validJson && incoming.commandType == "get_settings" &&
@@ -438,6 +456,7 @@ void CorLinkSession::workerLoop()
 
             if (!response.authenticated)
             {
+                eventLog_.record(EventType::WsAuthFail);
                 if (pendingRemoteAccountSettings && activeClient != nullptr)
                 {
                     (void)activeClient->sendText(buildSettingsErrorJson(
@@ -551,6 +570,7 @@ void CorLinkSession::workerLoop()
             }
 
             authenticated = true;
+            eventLog_.record(EventType::WsAuthOk);
             if (pendingRemoteAccountSettings && activeClient != nullptr)
             {
                 const std::string ack = buildSetSettingsAckJson("account");

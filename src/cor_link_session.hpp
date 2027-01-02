@@ -4,6 +4,7 @@
 #include "cor_link_account_store.hpp"
 #include "cor_link_token_store.hpp"
 #include "cor_link_wss.hpp"
+#include "event_log.hpp"
 
 #include <chrono>
 #include <condition_variable>
@@ -39,6 +40,7 @@ private:
     std::string dataDirectory_;
     CorLinkAccountStore accountStore_;
     CorLinkTokenStore tokenStore_;
+    EventLog eventLog_;
     mutable std::mutex mutex_;
     std::condition_variable condition_;
     std::thread worker_;
