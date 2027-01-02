@@ -182,6 +182,45 @@ ControlIpcResult queryControlStatus(const std::string& socketPath)
     return result;
 }
 
+ControlIpcResult queryControlAccount(ControlIpcAccountSnapshot& snapshot, const std::string& socketPath)
+{
+    ControlIpcResult result;
+    if (!validSocketPath(socketPath)) { result.error = "Некорректный путь IPC-сокета"; return result; }
+    const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) { result.error = std::string("Не удалось создать IPC-клиент: ") + std::strerror(errno); return result; }
+    timeval timeout{}; timeout.tv_sec = 2;
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+    sockaddr_un address{}; address.sun_family = AF_UNIX;
+    std::memcpy(address.sun_path, socketPath.c_str(), socketPath.size() + 1);
+    if (connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        result.error = std::string("Демон CHZDR-BRIDGE недоступен: ") + std::strerror(errno); close(fd); return result;
+    }
+    constexpr char request[] = "ACCOUNT\n";
+    std::string response;
+    const bool ok = writeAll(fd, request, sizeof(request) - 1) && readLine(fd, response, kMaxStatus + kMaxField * 4 + 64);
+    close(fd);
+    if (!ok || response.rfind("OK ACCOUNT|", 0) != 0) { result.error = "Демон вернул некорректный ответ IPC"; return result; }
+    std::array<std::string, 4> fields{};
+    std::size_t begin = 11;
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        const std::size_t end = response.find('|', begin);
+        if (i + 1 < fields.size() && end == std::string::npos) { result.error = "Повреждён ответ IPC"; return result; }
+        fields[i] = response.substr(begin, end == std::string::npos ? end : end - begin);
+        begin = end == std::string::npos ? response.size() : end + 1;
+    }
+    if (!decodeHex(fields[0], snapshot.status, false) ||
+        !decodeHex(fields[1], snapshot.email, true) ||
+        !decodeHex(fields[2], snapshot.nodeName, true) ||
+        (fields[3] != "0" && fields[3] != "1")) {
+        result.error = "Повреждены данные учётной записи в IPC"; return result;
+    }
+    snapshot.configured = fields[3] == "1";
+    result.success = true;
+    result.status = snapshot.status;
+    return result;
+}
+
 ControlIpcResult submitControlAuth(ControlIpcAuthRequest& request, const std::string& socketPath)
 {
     ControlIpcResult result;
