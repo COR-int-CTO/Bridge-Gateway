@@ -75,7 +75,8 @@ int main()
         [&corLinkSession] { return corLinkSession.status(); },
         [&corLinkSession](chzdr::ControlIpcAuthRequest& request, std::string& message) {
             return corLinkSession.submitCredentials(request, message);
-        });
+        },
+        [&corLinkSession] { return corLinkSession.accountSnapshot(); });
     std::string ipcError;
     if (!controlIpc.start(&ipcError))
     {
