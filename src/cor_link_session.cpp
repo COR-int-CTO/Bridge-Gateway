@@ -294,6 +294,8 @@ void CorLinkSession::workerLoop()
                     std::string ignored;
                     (void)tokenStore_.remove(&ignored);
                     secureWipe(token);
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    tokenAvailable_ = false;
                 }
                 secureWipe(password);
                 setStatus("Ошибка авторизации: требуется проверка учётных данных");
