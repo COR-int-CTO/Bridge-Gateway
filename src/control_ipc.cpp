@@ -198,7 +198,7 @@ ControlIpcResult queryControlAccount(ControlIpcAccountSnapshot& snapshot, const 
     }
     constexpr char request[] = "ACCOUNT\n";
     std::string response;
-    const bool ok = writeAll(fd, request, sizeof(request) - 1) && readLine(fd, response, kMaxStatus + kMaxField * 4 + 64);
+    const bool ok = writeAll(fd, request, sizeof(request) - 1) && readLine(fd, response, kMaxStatus * 2 + kMaxField * 4 + 64);
     close(fd);
     if (!ok || response.rfind("OK ACCOUNT|", 0) != 0) { result.error = "Демон вернул некорректный ответ IPC"; return result; }
     std::array<std::string, 4> fields{};
