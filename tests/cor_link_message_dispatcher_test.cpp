@@ -65,8 +65,8 @@ int main()
             encodedAccount.accountSettings.password.empty() &&
             encodedAccount.accountSettings.nodeName=="Bridge-Gateway (test)",
             "JSON-строка settings.account с пустым паролем должна распознаваться как обновление имени");
-    require(encodedAccount.sanitizedJson.find("\\"password\\":\\"****\\"") != std::string::npos &&
-            encodedAccount.sanitizedJson.find("\\"login\\":\\"chipizdry@gmail.com\\"") != std::string::npos,
+    require(encodedAccount.sanitizedJson.find(R"(\"password\":\"****\")") != std::string::npos &&
+            encodedAccount.sanitizedJson.find(R"(\"login\":\"chipizdry@gmail.com\")") != std::string::npos,
             "вложенный JSON в settings.account должен журналироваться с маскировкой пароля");
     const auto incompleteAccount=chzdr::dispatchCorLinkIncomingMessage(
         R"({"command_type":"set_settings","settings":{"account":{"node_name":"Шлюз","login":"operator@example.com"}}})");
